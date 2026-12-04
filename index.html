@@ -3068,6 +3068,32 @@
     </div>
   </div>
 
+  <!-- Новый объект прямо из любой формы, где выбирается объект -->
+  <div id="addObjModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="aoTitle">
+    <div class="modalBox">
+      <h2 id="aoTitle" style="margin-top:0; color: var(--text);">Новый объект</h2>
+      <label for="aoName">Название объекта *</label>
+      <input id="aoName" type="text" autocomplete="off" placeholder="Например: ЖК Самолёт, корпус 2">
+      <label for="aoAddress">Адрес (с указанием города)</label>
+      <input id="aoAddress" type="text" autocomplete="off" placeholder="Например: Самара, ул. Ленина, 10">
+      <div class="shiftTimesRow">
+        <div><label for="aoS1a">Смена 1, начало</label><input id="aoS1a" type="time"></div>
+        <div><label for="aoS1b">Смена 1, конец</label><input id="aoS1b" type="time"></div>
+      </div>
+      <div class="shiftTimesRow">
+        <div><label for="aoS2a">Смена 2, начало</label><input id="aoS2a" type="time"></div>
+        <div><label for="aoS2b">Смена 2, конец</label><input id="aoS2b" type="time"></div>
+      </div>
+      <label for="aoForeman">Ответственный прораб</label>
+      <input id="aoForeman" type="text" autocomplete="off" placeholder="Начните вводить имя…">
+      <div id="aoStatus"></div>
+      <div class="calBtns">
+        <button id="aoCancel" type="button" class="calCancel">Отмена</button>
+        <button id="aoSave" type="button">Добавить</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Распределение суммы, которой не хватает на всё: целыми сменами, по приоритету -->
   <div id="allocModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="allocTitle">
     <div class="modalBox allocBox">
@@ -8195,7 +8221,16 @@
           })
         : items;
       matches = matches.slice(0, 300);
-      if (!matches.length && query && opts && opts.onAddNew) {
+      var canAdd = !!(query && opts && opts.onAddNew && (!opts.canAdd || opts.canAdd()));
+      // «Добавить …» — в конце списка, если среди похожих нет точного совпадения
+      if (canAdd && matches.length && opts.addIfNoExact && !items.some(function (x) { return x.trim().toLowerCase() === query; })) {
+        list.innerHTML = matches.map(function (label) {
+          return '<div class="autocompleteItem' + (recent.indexOf(label) >= 0 ? ' recent' : '') + '">' + escapeHtml(label) + '</div>';
+        }).join('') + '<div class="autocompleteItem autocompleteAdd">+ ' + escapeHtml(opts.addLabel || 'Добавить') + ' «' + escapeHtml(inputEl.value.trim()) + '»</div>';
+        list.style.display = 'block';
+        return;
+      }
+      if (!matches.length && canAdd) {
         list.innerHTML = '<div class="autocompleteItem autocompleteAdd">+ ' + escapeHtml(opts.addLabel || 'Добавить') +
           ' «' + escapeHtml(inputEl.value.trim()) + '»</div>';
         list.style.display = 'block';
@@ -8761,7 +8796,7 @@
   initAutocomplete(document.getElementById('expBrigadier'), function () {
     return expLookups.brigadiers.length ? expLookups.brigadiers : expLookups.workers;
   }, { addLabel: 'Добавить бригадира', onAddNew: function (q) { openAddWorker(q, 'expBrigadier', true); } });
-  initAutocomplete(document.getElementById('expObject'), function () { return expLookups.objects; });
+  initAutocomplete(document.getElementById('expObject'), function () { return expLookups.objects; }, objAddOpts_('expObject'));
 
   // ----- Жёсткий выбор из списка: работник, бригадир, объект -----
   // Ввод с клавиатуры только фильтрует список. Значение не из списка при
@@ -8805,6 +8840,53 @@
   // ----- Новый работник прямо из списка: имя (обязательно), фамилия, телефон -----
   var awTargetId = null, awAsBrigadier = false;
   var awModal = document.getElementById('addWorkerModal');
+  // ----- Новый объект из любой формы (только администратор) -----
+  var aoModal = document.getElementById('addObjModal'), aoTargetId = '';
+  function objAddOpts_(targetId) {
+    return { addLabel: 'Добавить объект', addIfNoExact: true, onAddNew: function (q) { openAddObject_(q, targetId); },
+      canAdd: function () { return !!(currentUser && loadAdminStatusCache(currentUser.phone)) && !(typeof expFmMode_ === 'function' && expFmMode_()); } };
+  }
+  function openAddObject_(query, targetId) {
+    aoTargetId = targetId;
+    ['aoAddress', 'aoS1a', 'aoS1b', 'aoS2a', 'aoS2b', 'aoForeman'].forEach(function (id) { document.getElementById(id).value = ''; });
+    document.getElementById('aoName').value = String(query || '').trim();
+    document.getElementById('aoStatus').textContent = ''; document.getElementById('aoStatus').className = '';
+    var t = document.getElementById(targetId); if (t) { t.value = ''; try { showPickError(targetId, ''); } catch (e) {} }
+    ctEnsureAssignees();
+    aoModal.classList.add('open');
+    setTimeout(function () { document.getElementById('aoAddress').focus(); }, 50);
+  }
+  function closeAddObject_() { aoModal.classList.remove('open'); }
+  document.getElementById('aoCancel').addEventListener('click', closeAddObject_);
+  aoModal.addEventListener('click', function (e) { if (e.target === aoModal) closeAddObject_(); });
+  initAutocomplete(document.getElementById('aoForeman'), function () { return Object.keys(adminAssigneeMap); }, { searchText: assigneeSurname_ });
+  document.getElementById('aoSave').addEventListener('click', function () {
+    var btn = this, st = document.getElementById('aoStatus'), name = document.getElementById('aoName').value.trim();
+    if (!name) { st.textContent = 'Укажите название объекта'; st.className = 'error'; document.getElementById('aoName').focus(); return; }
+    btn.disabled = true; st.textContent = 'Добавляю…'; st.className = '';
+    apiPost({
+      action: 'adminAddObject', phone: currentUser && currentUser.phone, name: name,
+      address: document.getElementById('aoAddress').value.trim(),
+      shift1Start: document.getElementById('aoS1a').value, shift1End: document.getElementById('aoS1b').value,
+      shift2Start: document.getElementById('aoS2a').value, shift2End: document.getElementById('aoS2b').value,
+      foremanPhone: resolveForemanPhoneFromInput_(document.getElementById('aoForeman'))
+    }).then(function (res) {
+      btn.disabled = false;
+      if (!res || res.status !== 'ok') { st.textContent = (res && res.message) || 'Не удалось добавить объект'; st.className = 'error'; return; }
+      [expLookups.objects, validObjects].forEach(function (list) {
+        if (list && list.indexOf(name) < 0) { list.push(name); list.sort(function (a, b) { return a.localeCompare(b, 'ru'); }); }
+      });
+      if (res.objects) { try { renderAdminObjectsList(res); } catch (e) {} }
+      closeAddObject_();
+      var t = document.getElementById(aoTargetId);
+      if (t) {
+        t.value = name; try { showPickError(aoTargetId, ''); } catch (e) {}
+        t.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      toast_('Объект «' + name + '» добавлен' + (aoTargetId === 'objectSearchInput' ? '' : ' и выбран'), 'ok');
+    }).catch(function (err) { btn.disabled = false; st.textContent = 'Ошибка соединения: ' + err; st.className = 'error'; });
+  });
+
   function openAddWorker(query, targetId, asBrigadier) {
     awTargetId = targetId;
     awAsBrigadier = !!asBrigadier;
@@ -10207,7 +10289,7 @@
   var CT_DEFAULT_ADVANCES = 3;
   var ctPickObject = { id: 'ctObject', label: 'объект', items: function () { return expLookups.objects; } };
   var ctPickBrig = { id: 'ctBrig', label: 'бригадира', items: function () { return expLookups.brigadiers; } };
-  initAutocomplete(document.getElementById('ctObject'), function () { return expLookups.objects; });
+  initAutocomplete(document.getElementById('ctObject'), function () { return expLookups.objects; }, objAddOpts_('ctObject'));
   initAutocomplete(document.getElementById('ctBrig'), function () { return expLookups.brigadiers; },
     { addLabel: 'Добавить бригадира', onAddNew: function (q) { openAddWorker(q, 'ctBrig', true); } });
   initAutocomplete(document.getElementById('ctObjForeman'), function () { return Object.keys(adminAssigneeMap); }, { searchText: assigneeSurname_ });
@@ -11460,7 +11542,7 @@
     return (lastAdminObjectsResponse && lastAdminObjectsResponse.objects)
       ? lastAdminObjectsResponse.objects.map(function (o) { return o.name; })
       : [];
-  });
+  }, objAddOpts_('objectSearchInput'));
   initAutocomplete(document.getElementById('objectForemanInput'), function () {
     return Object.keys(adminAssigneeMap);
   }, { searchText: assigneeSurname_ });
@@ -11469,7 +11551,7 @@
   }, { searchText: assigneeSurname_ });
   initAutocomplete(document.getElementById('taskObjectInput'), function () {
     return validObjects;
-  });
+  }, objAddOpts_('taskObjectInput'));
 
   var objectAddStatusEl = document.getElementById('objectAddStatus');
   function setObjectAddStatus(text, kind) {
