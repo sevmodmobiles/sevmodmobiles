@@ -1,3 +1,4 @@
+// v133: распознавание шильдика — все кандидаты в модель (models) для классификации в приложении.
 // v132: распознавание шильдика инструмента (OCR Google Диска) — фирма, модель, серийный номер, вид.
 // v131: прораб добавляет инструмент на свои объекты (первичная инвентаризация), правит карточки своих; списать/утерян — нет.
 // v130: учёт инструмента поштучно — карточки (серийный номер, категория, состояние), перемещения, ответственный.
@@ -4635,7 +4636,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v132';
+var CODE_VERSION = 'v133';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',
@@ -7371,7 +7372,7 @@ var TOOL_CAT_WORDS = [
 ];
 function toolOcrParse_(text) {
   var t = String(text || '').replace(/\r/g, ''), lines = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean), flat = lines.join(' \n ');
-  var out = { brand: '', model: '', serial: '', category: '', cordless: false };
+  var out = { brand: '', model: '', serial: '', category: '', cordless: false, models: [] };
   for (var b = 0; b < TOOL_BRANDS.length; b++) {
     var re = new RegExp('(^|[^\\wА-Яа-я])' + TOOL_BRANDS[b].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\wА-Яа-я])', 'i');
     if (re.test(flat)) { out.brand = TOOL_BRANDS[b] === 'Interskol' ? 'Интерскол' : TOOL_BRANDS[b]; break; }
@@ -7379,8 +7380,8 @@ function toolOcrParse_(text) {
   var sm = flat.match(/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[OoО0]\.?|№)?|Сер(?:ийный)?\.?\s*(?:номер|№)|Зав(?:одской)?\.?\s*(?:номер|№)|\bNo\.)\s*[:.#№]?\s*([A-Z0-9][A-Z0-9\-\/]{1,24}(?:[ \t][A-Z0-9\-]{1,12}){0,3})/i);
   if (sm && /\d{3,}/.test(sm[1].replace(/\s/g, ''))) out.serial = sm[1].trim().replace(/[\/\-]+$/, '');
   var mm = flat.match(/(?:MODEL|MOD\.|Модель|\bTYPE\b|\bTyp\b|Тип|Art\.?\s*No)\s*[:.№]?\s*([A-ZА-Я0-9][A-ZА-Я0-9\-\/\. ]{1,22}?)(?=\s{2,}|\s*\n|\s+(?:S\/?N|SER|No|\d+\s*V\b|\d+\s*W\b)|$)/i);
-  if (mm && /[A-ZА-Я]/i.test(mm[1]) && /\d/.test(mm[1]) && mm[1].trim().length >= 3) out.model = mm[1].trim();
-  if (!out.model) {
+  if (mm && /[A-ZА-Я]/i.test(mm[1]) && /\d/.test(mm[1]) && mm[1].trim().length >= 3) { out.model = mm[1].trim(); out.models.push(out.model); }
+  {
     // типичные коды моделей: DHR242, GBH 2-26 DRE, DCD791, PSR 18, ДА-12ЭР, П-26/800ЭР
     var UNIT = /^(W|V|VA|KW|HZ|MM|CM|KG|AH|MAH|NM|RPM|MIN|BPM|IPM|DB|DBA|IP|CE|EN|ISO|NO|TYPE|ART)$/i;
     var re2 = /(?:^|[\s,;(])([A-ZА-ЯЁ]{1,5})[\s-]?(\d{1,4}(?:[-\/.]\d{1,4})?)((?:[\s-]?[A-ZА-ЯЁ]{1,4}(?![A-Za-zА-Яа-яЁё0-9]))?)/g, c2;
@@ -7391,7 +7392,9 @@ function toolOcrParse_(text) {
       var cand = (c2[1] + (/[-]/.test(c2[0].slice(c2[0].indexOf(c2[1]) + c2[1].length, c2[0].indexOf(c2[1]) + c2[1].length + 1)) ? '-' : (c2[0].indexOf(c2[1] + ' ') >= 0 ? ' ' : '')) + c2[2] + c2[3]).trim();
       if (out.serial && out.serial.indexOf(cand.replace(/\s/g, '')) >= 0) continue;
       if (c2[1].length === 1 && c2[2].length < 3) continue;
-      out.model = cand; break;
+      if (out.models.indexOf(cand) < 0) out.models.push(cand);
+      if (!out.model) out.model = cand;
+      if (out.models.length >= 10) break;
     }
   }
   if (!out.serial) {
@@ -7425,7 +7428,7 @@ function toolOcr(phone, url) {
     var ex = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + docId + '/export?mimeType=text%2Fplain', { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
     var text = ex.getResponseCode() < 300 ? ex.getContentText('UTF-8').replace(/^﻿/, '').replace(/^_+\s*/m, '') : '';
     var f = toolOcrParse_(text);
-    return { status: 'ok', text: text.slice(0, 2000), brand: f.brand, model: f.model, serial: f.serial, category: f.category, cordless: f.cordless };
+    return { status: 'ok', text: text.slice(0, 2000), brand: f.brand, model: f.model, models: f.models, serial: f.serial, category: f.category, cordless: f.cordless };
   } catch (e) {
     return { status: 'error', message: 'Не удалось распознать: ' + (e && e.message || e) };
   } finally {

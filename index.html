@@ -5432,6 +5432,129 @@
   TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).addEventListener('input', function () { this.classList.remove('ocrFilled'); }); });
   function teOcrNote_(txt, cls) { var n = document.getElementById('teOcr'); n.textContent = txt; n.className = 'tpRespNote' + (cls ? ' ' + cls : ''); }
   function teOcrReset_() { teOcrDone = {}; teOcrNote_(''); TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).classList.remove('ocrFilled'); }); }
+  // ----- Классификация по коду модели: фирма, вид инструмента, аккумуляторный ли -----
+  // Правило: [регулярка по модели (заглавные, без пробелов), вид, флаги: c — аккумуляторный, u — по префиксу понятна фирма]
+  var TOOL_MODEL_RULES = {
+    'Makita': [[/^DHR/, 'Перфоратор', 'cu'], [/^HR\d/, 'Перфоратор', 'u'], [/^(DHP|DDF)/, 'Шуруповёрт', 'cu'], [/^DF\d/, 'Шуруповёрт', 'cu'],
+      [/^HP\d/, 'Дрель', 'u'], [/^(DTD|DTW)/, 'Гайковёрт', 'cu'], [/^(TD|TW)\d/, 'Гайковёрт', 'u'], [/^DGA/, 'Болгарка (УШМ)', 'cu'],
+      [/^(GA\d|9[5-6]\d\d)/, 'Болгарка (УШМ)', 'u'], [/^HM\d/, 'Отбойный молоток', 'u'], [/^DHS/, 'Циркулярная пила', 'cu'],
+      [/^(HS\d|5008|5704)/, 'Циркулярная пила', 'u'], [/^DLS/, 'Торцовочная пила', 'cu'], [/^LS\d/, 'Торцовочная пила', 'u'],
+      [/^DJR/, 'Сабельная пила', 'cu'], [/^JR\d/, 'Сабельная пила', 'u'], [/^DJV/, 'Лобзик', 'cu'], [/^(JV\d|43\d\d)/, 'Лобзик', 'u'],
+      [/^SG\d/, 'Штроборез', 'u'], [/^DHG/, 'Фен строительный', 'cu'], [/^HG\d/, 'Фен строительный', ''], [/^DBO/, 'Шлифмашина', 'cu'],
+      [/^(BO\d|99\d\d|GV\d|PV\d|GD\d)/, 'Шлифмашина', 'u'], [/^DRT/, 'Фрезер', 'cu'], [/^(RT|RP)\d/, 'Фрезер', 'u'], [/^DKP/, 'Рубанок', 'cu'],
+      [/^KP\d/, 'Рубанок', 'u'], [/^UT\d/, 'Миксер строительный', 'u'], [/^(DVC|DCL)/, 'Пылесос строительный', 'cu'],
+      [/^(VC|CL)\d/, 'Пылесос строительный', 'u'], [/^DC\d\d/, 'Зарядное устройство', 'u'], [/^BL\d{4}/, 'Аккумулятор', 'u'],
+      [/^SK\d/, 'Лазерный уровень', 'u'], [/^LD\d/, 'Дальномер', 'u'], [/^DFR/, 'Шуруповёрт', 'cu'], [/^DCM/, 'Пылесос строительный', 'cu']],
+    'Bosch': [[/^GBH/, 'Перфоратор', 'u'], [/^GSH/, 'Отбойный молоток', 'u'], [/^GSB(1[028]|12|36)/, 'Шуруповёрт', 'cu'], [/^GSB/, 'Дрель', 'u'],
+      [/^GSR/, 'Шуруповёрт', 'u'], [/^(GDR|GDX|GDS)/, 'Гайковёрт', 'u'], [/^(GWS|GWX)/, 'Болгарка (УШМ)', 'u'], [/^GKS/, 'Циркулярная пила', 'u'],
+      [/^(GCM|GKG)/, 'Торцовочная пила', 'u'], [/^GSA/, 'Сабельная пила', 'u'], [/^GST/, 'Лобзик', 'u'], [/^GNF/, 'Штроборез', 'u'],
+      [/^GRW/, 'Миксер строительный', 'u'], [/^GHG/, 'Фен строительный', 'u'], [/^(GEX|GSS|GBS|GWB)/, 'Шлифмашина', 'u'],
+      [/^(GOF|GKF|GMF)/, 'Фрезер', 'u'], [/^GHO/, 'Рубанок', 'u'], [/^(GLL|GCL|GPL|GRL)/, 'Лазерный уровень', 'u'], [/^GOL/, 'Нивелир', 'u'],
+      [/^GLM/, 'Дальномер', 'u'], [/^GAS/, 'Пылесос строительный', 'u'], [/^GBA/, 'Аккумулятор', 'cu'], [/^(GAL|GAX)/, 'Зарядное устройство', 'u'],
+      [/^GBM/, 'Дрель', 'u'], [/^GTC/, 'Тепловизор', 'u'], [/^(GMS|D-?TECT)/, 'Детектор проводки', 'u'], [/^(GTK|PTK)/, 'Степлер строительный', 'u'],
+      [/^PBH/, 'Перфоратор', 'u'], [/^PSR/, 'Шуруповёрт', 'u'], [/^PSB/, 'Дрель', 'u'], [/^PWS/, 'Болгарка (УШМ)', 'u'],
+      [/^PKS/, 'Циркулярная пила', 'u'], [/^PCM/, 'Торцовочная пила', 'u'], [/^PSA/, 'Сабельная пила', 'u'], [/^PST/, 'Лобзик', 'u'],
+      [/^PFS/, 'Краскопульт', 'u'], [/^PHG/, 'Фен строительный', 'u'], [/^(PLL|PCL)/, 'Лазерный уровень', 'u'], [/^PLR/, 'Дальномер', 'u'],
+      [/^(PSM|PEX|PSS|PBS)/, 'Шлифмашина', 'u'], [/^PHO/, 'Рубанок', 'u'], [/^PMF/, 'Шлифмашина', 'u']],
+    'DeWalt': [[/^DCD/, 'Шуруповёрт', 'cu'], [/^DCH/, 'Перфоратор', 'cu'], [/^D25[89]/, 'Отбойный молоток', 'u'], [/^D25/, 'Перфоратор', 'u'],
+      [/^DCF/, 'Гайковёрт', 'cu'], [/^DCG/, 'Болгарка (УШМ)', 'cu'], [/^DWE4/, 'Болгарка (УШМ)', 'u'], [/^DCS33/, 'Лобзик', 'cu'],
+      [/^DCS3[678]/, 'Сабельная пила', 'cu'], [/^DCS7/, 'Торцовочная пила', 'cu'], [/^DCS(39|5)/, 'Циркулярная пила', 'cu'],
+      [/^(DWS7|DW7)/, 'Торцовочная пила', 'u'], [/^DWE[57]/, 'Циркулярная пила', 'u'], [/^DWE3/, 'Сабельная пила', 'u'],
+      [/^DWE6/, 'Шлифмашина', 'u'], [/^DCB1[01]\d/, 'Зарядное устройство', 'u'], [/^DCB/, 'Аккумулятор', 'cu'],
+      [/^(DCE08|DW08|DCLE|DCE822)/, 'Лазерный уровень', 'u'], [/^(DCV|DWV)/, 'Пылесос строительный', 'u'], [/^DCN/, 'Монтажный пистолет', 'cu'],
+      [/^DWD/, 'Дрель', 'u'], [/^DWH/, 'Отбойный молоток', 'u']],
+    'Metabo': [[/^KHA/, 'Перфоратор', 'c'], [/^(KHE?\d|BHE|UHE)/, 'Перфоратор', ''], [/^MHE/, 'Отбойный молоток', ''],
+      [/^BS\d/, 'Шуруповёрт', ''], [/^SB\d+LT/, 'Шуруповёрт', 'c'], [/^SBE?\d/, 'Дрель', ''], [/^(SSD|SSW)/, 'Гайковёрт', 'c'],
+      [/^W[A-Z]{0,4}\d/, 'Болгарка (УШМ)', ''], [/^KGS/, 'Торцовочная пила', ''], [/^KS[AE]?\d/, 'Циркулярная пила', ''],
+      [/^(SSE|ASE)/, 'Сабельная пила', ''], [/^ST[AE]/, 'Лобзик', ''], [/^MFE/, 'Штроборез', ''], [/^RWE?\d/, 'Миксер строительный', ''],
+      [/^(HE|HG|HGE|HGS)\d/, 'Фен строительный', ''], [/^(SXE|SXA|FSX|SRE|SRA|DSE|FSR|LF|FMS|SR)\d/, 'Шлифмашина', ''],
+      [/^OFE?\d/, 'Фрезер', ''], [/^HOE?\d/, 'Рубанок', ''], [/^(ASA|ASR|AS)\d/, 'Пылесос строительный', ''], [/^(ASC|SC)\d/, 'Зарядное устройство', '']],
+    'Hilti': [[/^TE([5-9]\d\d|\d{4})/, 'Отбойный молоток', ''], [/^TE\d/, 'Перфоратор', ''], [/^SF[CHDE]?\d?/, 'Шуруповёрт', ''],
+      [/^(SID|SIW)/, 'Гайковёрт', 'c'], [/^D?AG\d/, 'Болгарка (УШМ)', ''], [/^SC[MW]?\d/, 'Циркулярная пила', ''], [/^W?SR\d/, 'Сабельная пила', ''],
+      [/^W?SJ\d/, 'Лобзик', ''], [/^(DCH|DC-?SE)/, 'Штроборез', ''], [/^PD/, 'Дальномер', ''], [/^(PR|PML?)\d/, 'Лазерный уровень', ''],
+      [/^VC\d/, 'Пылесос строительный', ''], [/^DD\d/, 'Алмазная установка', ''], [/^PS\d/, 'Детектор проводки', ''],
+      [/^[GBD]X\d/, 'Монтажный пистолет', ''], [/^C\d/, 'Зарядное устройство', ''], [/^B\d{2}/, 'Аккумулятор', 'c']],
+    'Milwaukee': [[/^(ONE)?[A-Z]{0,3}PD/, 'Шуруповёрт', ''], [/^(ONE)?[A-Z]{0,3}DD/, 'Шуруповёрт', ''], [/^(ONE)?[A-Z]{0,4}I[DW]/, 'Гайковёрт', ''],
+      [/^(CHX|FHX?|CHPX|BH|CH)\d?/, 'Перфоратор', ''], [/^PH\d/, 'Перфоратор', ''], [/^K\d{3}/, 'Отбойный молоток', ''],
+      [/^[A-Z]{0,4}AG/, 'Болгарка (УШМ)', ''], [/^[A-Z]{0,3}CS\d/, 'Циркулярная пила', ''], [/^[A-Z]{0,3}(SZ|SX|HZ)/, 'Сабельная пила', ''],
+      [/^[A-Z]{0,3}JS/, 'Лобзик', ''], [/^[A-Z]{0,3}VC/, 'Пылесос строительный', ''], [/^(HB|B|HD|BX)\d/, 'Аккумулятор', 'c'],
+      [/^(C|M)1[28]/, 'Зарядное устройство', '']]
+  };
+  // Отечественные (Интерскол, Зубр, Ресанта, Калибр…): буквенный код говорит о виде независимо от фирмы
+  var TOOL_MODEL_RU = [[/^ДА[-\d]/, 'Шуруповёрт', 'c'], [/^(П|ЗП|ПЭ|ПРЭ|ЗПЭ)-?\d/, 'Перфоратор', ''], [/^(ДУ|ДЭ|Д|ЗД|ДЭУ)-?\d/, 'Дрель', ''],
+    [/^(УШМ|МШУ|ЗУШМ|УМ)/, 'Болгарка (УШМ)', ''], [/^(ДП|ЗПД|ПД|ПДЭ)-?\d/, 'Циркулярная пила', ''], [/^(ПТ|ЗПТ|ПТЭ)-?\d/, 'Торцовочная пила', ''],
+    [/^(МП|ЗЛ|ЛЭ|ЛЗ)-?\d/, 'Лобзик', ''], [/^(НП|ЗСП|ПС|ПСЭ)-?\d/, 'Сабельная пила', ''], [/^(ФЭ|ФТ|ЗФ|ТВ)-?\d/, 'Фен строительный', ''],
+    [/^(ПШМ|ЛШМ|ВШМ|ЭШМ|ОШМ|ШМ|ЗШМ|ЗЛШМ)/, 'Шлифмашина', ''], [/^(ФМ|ФМЭ|ЗФМ)-?\d/, 'Фрезер', ''], [/^(Р|РЭ|ЗР)-?\d/, 'Рубанок', ''],
+    [/^(КМ|МС|МР|МИ|ЗМР)-?\d/, 'Миксер строительный', ''], [/^(МО|ЗО|ОМ|М)-?\d/, 'Отбойный молоток', ''], [/^(ЗШ|ШС|ШЭ|ЗШС)/, 'Штроборез', ''],
+    [/^(САИ|ИСА|САИПА|СВАРОГ)/, 'Сварочный аппарат', ''], [/^(ТЭПК|ТЭП|ТГП|ТПК|ТП)/, 'Тепловая пушка', ''], [/^(ПВ|ПСВ|ПУ)-?\d/, 'Пылесос строительный', ''],
+    [/^(АСБ|БГ|ГБ|АБ|БГ)/, 'Генератор', ''], [/^(КК|КМП|КПМ|АКС|ВК)-?\d/, 'Компрессор', '']];
+  var TOOL_BRAND_ALIAS = { 'MAKITA': 'Makita', 'BOSCH': 'Bosch', 'DEWALT': 'DeWalt', 'DE WALT': 'DeWalt', 'METABO': 'Metabo', 'HILTI': 'Hilti',
+    'MILWAUKEE': 'Milwaukee', 'HIKOKI': 'HiKOKI', 'HITACHI': 'Hitachi', 'AEG': 'AEG', 'RYOBI': 'Ryobi', 'EINHELL': 'Einhell', 'FESTOOL': 'Festool',
+    'ИНТЕРСКОЛ': 'Интерскол', 'INTERSKOL': 'Интерскол', 'ЗУБР': 'Зубр', 'ZUBR': 'Зубр', 'РЕСАНТА': 'Ресанта', 'RESANTA': 'Ресанта', 'КАЛИБР': 'Калибр',
+    'ДИОЛД': 'Диолд', 'ЭНКОР': 'Энкор', 'ВИХРЬ': 'Вихрь', 'FUBAG': 'Fubag', 'PATRIOT': 'Patriot', 'ELITECH': 'Elitech', 'HAMMER': 'Hammer', 'STURM': 'Sturm',
+    'ФИОЛЕНТ': 'Фиолент', 'BLACK+DECKER': 'Black+Decker', 'STANLEY': 'Stanley', 'KRESS': 'Kress', 'SPARKY': 'Sparky', 'BORT': 'Bort', 'HUTER': 'Huter', 'СВАРОГ': 'Сварог' };
+  function toolNormModel_(s) { return String(s || '').toUpperCase().replace(/Ё/g, 'Е').replace(/[\s_.]+/g, ''); }
+  // Разбирает «Makita DHR242» или (фирма, модель). Возвращает {brand, model, category, cordless}
+  function toolClassify_(brand, model) {
+    brand = String(brand || '').trim(); model = String(model || '').trim();
+    if (!brand) {
+      var m = model.match(/^(\S+(?:\s(?:WALT|\+\s?DECKER|&\sDECKER))?)\s+(.+)$/i);
+      if (m && TOOL_BRAND_ALIAS[m[1].toUpperCase()]) { brand = m[1]; model = m[2]; }
+      else if (TOOL_BRAND_ALIAS[model.toUpperCase()]) { brand = model; model = ''; }
+    }
+    brand = TOOL_BRAND_ALIAS[brand.toUpperCase()] || brand;
+    var n = toolNormModel_(model), out = { brand: brand, model: model, category: '', cordless: false };
+    if (!n) return out;
+    var mw = n.match(/^M(12|18|28)(?=[A-Z])/);
+    if (mw && (!brand || brand === 'Milwaukee')) { out.brand = brand = 'Milwaukee'; out.cordless = true; n = n.slice(mw[0].length); }
+    function tryRules(list, needU) {
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        if (needU && r[2].indexOf('u') < 0) continue;
+        if (r[0].test(n)) { out.category = r[1]; if (r[2].indexOf('c') >= 0) out.cordless = true; return true; }
+      }
+      return false;
+    }
+    if (brand && TOOL_MODEL_RULES[brand]) tryRules(TOOL_MODEL_RULES[brand]);
+    else if (!brand) {
+      for (var b in TOOL_MODEL_RULES) if (tryRules(TOOL_MODEL_RULES[b], true)) { out.brand = b; break; }
+    }
+    if (!out.category) tryRules(TOOL_MODEL_RU);
+    if (/(10[,.]8|12|14[,.]4|18|36|40|54)V|LXT|LTX|XGT|XR\b|-A(12|22|36)|A22$|A36$/.test(n)) out.cordless = true;
+    return out;
+  }
+  // Ищем такую же модель среди уже заведённых карточек — берём их вид и название
+  function toolSameModel_(full) {
+    var n = toolNormModel_(full); if (n.length < 4) return null;
+    var items = (toolData && toolData.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      var tn = toolNormModel_(items[i].model);
+      if (tn && (tn === n || (n.length >= 5 && tn.slice(-n.length) === n) || (tn.length >= 5 && n.slice(-tn.length) === tn))) return items[i];
+    }
+    return null;
+  }
+  function toolNameFor_(cat, cordless) {
+    if (!cat || cat === 'Прочее') return '';
+    return cat.replace(/\s*\(.*\)$/, '') + (cordless && !/Аккумулятор|Зарядное|Шуруповёрт|Лазерный|Дальномер|Детектор|Тепловизор|Гайковёрт/.test(cat) ? ' аккумуляторный' : '');
+  }
+  // Заполняет пустые вид/название по модели; возвращает подписи заполненного
+  function teFillFromModel_(cls) {
+    var got = [], same = toolSameModel_([cls.brand, cls.model].filter(Boolean).join(' '));
+    var cat = (same && same.category) || cls.category, name = (same && same.name) || toolNameFor_(cls.category, cls.cordless);
+    [['teCat', cat, 'вид'], ['teName', name, 'название']].forEach(function (f) {
+      var el = document.getElementById(f[0]); if (!f[1] || el.value.trim()) return;
+      el.value = f[1]; el.classList.add('ocrFilled'); got.push(f[2] + ' ' + f[1]);
+    });
+    return got;
+  }
+  document.getElementById('teModel').addEventListener('change', function () {
+    var v = this.value.trim(); if (!v) return;
+    var cls = toolClassify_('', v);
+    if (cls.brand && cls.model && v.toUpperCase().indexOf(cls.brand.toUpperCase()) !== 0) this.value = cls.brand + ' ' + v;
+    else if (!cls.brand) { var same = toolSameModel_(v); if (same && same.model && toolNormModel_(same.model) !== toolNormModel_(v)) this.value = same.model; }
+    var got = teFillFromModel_(cls);
+    if (got.length) teOcrNote_('По модели: ' + got.join(', ') + (cls.brand ? ' (' + cls.brand + ')' : ''), 'ok');
+  });
   document.getElementById('tePhotoInput').addEventListener('change', function () {
     setTimeout(function () { teOcrNote_('Загружаю фото…'); teUp.whenReady().then(teOcrRun_); }, 50);
   });
@@ -5460,10 +5583,22 @@
           var el = document.getElementById(id); if (!v || el.value.trim()) return;
           el.value = v; el.classList.add('ocrFilled'); got.push(label + ' ' + v);
         }
-        put('teCat', res.category, 'вид');
-        if (res.category && !document.getElementById('teName').value.trim())
-          put('teName', res.category.replace(/\s*\(.*\)$/, '') + (res.cordless && !/Аккумулятор|Зарядное|Шуруповёрт|Лазерный|Дальномер/.test(res.category) ? ' аккумуляторный' : ''), 'название');
-        put('teModel', [res.brand, res.model].filter(Boolean).join(' '), 'модель');
+        // выбираем из кандидатов ту модель, по коду которой понятен вид инструмента
+        var cands = (res.models && res.models.length ? res.models : [res.model]).filter(Boolean), cls = null;
+        for (var i = 0; i < cands.length && !(cls && cls.category); i++) {
+          var c = toolClassify_(res.brand, cands[i]);
+          if (!cls || c.category) cls = c;
+        }
+        cls = cls || toolClassify_(res.brand, '');
+        var mdl = cls.model;
+        if (cls.brand === 'Milwaukee' && mdl && !/^M(12|18|28)/i.test(mdl)) {
+          var mw = String(res.text || '').match(/\bM(12|18|28)\b/); if (mw) { mdl = 'M' + mw[1] + ' ' + mdl; cls.cordless = true; }
+        }
+        cls.cordless = cls.cordless || res.cordless;
+        if (!cls.category && res.category) cls.category = res.category;
+        put('teModel', [cls.brand || res.brand, mdl].filter(Boolean).join(' '), 'модель');
+        cls.model = mdl; if (!cls.brand) cls.brand = res.brand;
+        got = got.concat(teFillFromModel_(cls));
         put('teSerial', res.serial, 'S/N');
         next_();
       }).catch(function () { next_(); });
