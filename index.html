@@ -500,6 +500,9 @@
     border-bottom: 1px solid var(--border);
   }
   .autocompleteItem:last-child { border-bottom: none; }
+  .addrSub { display: block; font-size: 12px; color: var(--muted, #8e8e93); margin-top: 2px; font-weight: 400; }
+  .addrMine { color: var(--green, #34c759); font-size: 11px; font-weight: 600; margin-left: 6px; }
+  .addrNote { padding: 8px 14px; font-size: 12px; color: var(--muted, #8e8e93); }
   .autocompleteItem.autocompleteAdd { color: var(--blue); font-weight: 600; }
   .autocompleteItem:hover, .autocompleteItem:active { background: var(--bg); }
 
@@ -8840,6 +8843,74 @@
   // ----- Новый работник прямо из списка: имя (обязательно), фамилия, телефон -----
   var awTargetId = null, awAsBrigadier = false;
   var awModal = document.getElementById('addWorkerModal');
+  // ----- Подсказки адреса: адреса наших объектов + поиск по карте (Photon / OpenStreetMap) -----
+  // Ищет по любым признакам: название ТЦ/БЦ, улица, дом, город. Выбор подставляет
+  // строку «Город, место, улица, дом». Нет связи или сервис молчит — просто нет подсказок.
+  var ADDR_API = 'https://photon.komoot.io/api/';
+  function addrFormat_(f) {
+    var p = f.properties || {}, street = [p.street, p.housenumber].filter(Boolean).join(', ');
+    var city = p.city || p.town || p.village || p.district || p.county || p.state || '';
+    var name = p.name && p.name !== p.street && p.name !== city ? p.name : '';
+    if (!street && !name && p.type === 'street') street = p.name || '';
+    var full = [city, name, street].filter(Boolean).join(', ');
+    return { title: name || street || city, sub: [city, name ? street : ''].filter(Boolean).join(', '), value: full };
+  }
+  function attachAddressSuggest_(inputEl) {
+    if (!inputEl || inputEl._addrInited) return;
+    inputEl._addrInited = true; inputEl.setAttribute('autocomplete', 'off');
+    var wrap = document.createElement('div'); wrap.className = 'autocompleteWrap';
+    inputEl.parentNode.insertBefore(wrap, inputEl); wrap.appendChild(inputEl);
+    var list = document.createElement('div'); list.className = 'autocompleteList'; wrap.appendChild(list);
+    var timer = null, seq = 0, lastQ = null, poll = null, items = [];
+    function mine_(q) {
+      var objs = (lastAdminObjectsResponse && lastAdminObjectsResponse.objects) || [], ql = q.toLowerCase(), seen = {};
+      return objs.filter(function (o) {
+        var a = String(o.address || '').trim(); if (!a || seen[a]) return false;
+        if ((a + ' ' + o.name).toLowerCase().indexOf(ql) < 0) return false;
+        seen[a] = 1; return true;
+      }).slice(0, 3).map(function (o) { return { title: String(o.address).trim(), sub: o.name, value: String(o.address).trim(), mine: true }; });
+    }
+    function show_(arr, note) {
+      items = arr;
+      if (!arr.length && !note) { list.style.display = 'none'; list.innerHTML = ''; return; }
+      list.innerHTML = arr.map(function (it, i) {
+        return '<div class="autocompleteItem" data-i="' + i + '">' + escapeHtml(it.title) + (it.mine ? '<span class="addrMine">наш объект</span>' : '') +
+          (it.sub ? '<span class="addrSub">' + escapeHtml(it.sub) + '</span>' : '') + '</div>';
+      }).join('') + (note ? '<div class="addrNote">' + escapeHtml(note) + '</div>' : '');
+      list.style.display = document.activeElement === inputEl ? 'block' : 'none';
+    }
+    function search_() {
+      var q = inputEl.value.trim(), my = ++seq;
+      if (q.length < 3) { show_(mine_(q).length && q ? mine_(q) : []); return; }
+      var local = mine_(q);
+      show_(local, 'Ищу адрес…');
+      var url = ADDR_API + '?q=' + encodeURIComponent(q) + '&limit=8&lat=59.94&lon=30.31&location_bias_scale=0.1';
+      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+        if (my !== seq) return;
+        var feats = (j && j.features) || [], ru = feats.filter(function (f) { return (f.properties || {}).countrycode === 'RU'; });
+        var seen = {}; local.forEach(function (x) { seen[x.value] = 1; });
+        var found = (ru.length ? ru : feats).map(addrFormat_).filter(function (x) { if (!x.value || seen[x.value]) return false; seen[x.value] = 1; return true; });
+        show_(local.concat(found).slice(0, 8), local.length || found.length ? '' : 'Ничего не нашлось — впишите адрес вручную');
+      }).catch(function () { if (my === seq) show_(local); });
+    }
+    function changed_() {
+      if (inputEl.value === lastQ) return; lastQ = inputEl.value;
+      clearTimeout(timer); timer = setTimeout(search_, 450);
+    }
+    ['input', 'keyup', 'compositionend'].forEach(function (ev) { inputEl.addEventListener(ev, function () { setTimeout(changed_, 0); }); });
+    inputEl.addEventListener('focus', function () { lastQ = inputEl.value; clearInterval(poll); poll = setInterval(changed_, 300); });
+    inputEl.addEventListener('blur', function () { clearInterval(poll); setTimeout(function () { list.style.display = 'none'; }, 150); });
+    list.addEventListener('mousedown', function (e) {
+      var el = e.target.closest('.autocompleteItem'); if (!el) return;
+      e.preventDefault();
+      var it = items[+el.getAttribute('data-i')]; if (!it) return;
+      inputEl.value = it.value; lastQ = it.value; seq++;
+      list.style.display = 'none';
+      inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  ['aoAddress', 'objectAddressInput', 'ctObjAddress'].forEach(function (id) { attachAddressSuggest_(document.getElementById(id)); });
+
   // ----- Новый объект из любой формы (только администратор) -----
   var aoModal = document.getElementById('addObjModal'), aoTargetId = '';
   function objAddOpts_(targetId) {
