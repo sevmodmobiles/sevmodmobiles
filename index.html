@@ -1305,6 +1305,34 @@
   .calBtns { display: flex; gap: 8px; }
   .calBtns button { margin-top: 8px; }
   .calBtns .calCancel { background: var(--muted); }
+  /* Инструмент */
+  button.toolsEntry { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; background: var(--blue); }
+  button.toolsEntry svg, .toolIco svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .toolItem { display: flex; gap: 10px; align-items: flex-start; padding: 12px 4px; border-bottom: 1px solid var(--border, rgba(142,142,147,.25)); cursor: pointer; }
+  .toolItem:last-child { border-bottom: 0; }
+  .toolItem .toolChk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); flex: 0 0 22px; margin-top: 2px; }
+  .toolItem.sel .toolChk { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 3px var(--card, #1c1c1e); }
+  .toolMain { flex: 1; min-width: 0; }
+  .toolName { font-weight: 700; font-size: 16px; }
+  .toolMeta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .toolWhere { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-top: 5px; }
+  .toolWhere svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .toolResp { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .toolResp.warn { color: var(--red); }
+  .toolBadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: 2px; background: rgba(255,149,0,.18); color: #ff9500; }
+  .toolBadge.bad { background: rgba(255,59,48,.16); color: var(--red); }
+  .toolSelBar { text-align: right; margin-top: 4px; }
+  .toolMoveBar { position: fixed; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 62; }
+  .toolMoveBar button { box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  .tcRow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border, rgba(142,142,147,.2)); font-size: 15px; }
+  .tcRow span:first-child { color: var(--muted); }
+  .tcRow span:last-child { text-align: right; font-weight: 600; }
+  .tcWhere { font-size: 18px; font-weight: 700; margin: 4px 0 2px; }
+  .tcHistItem { padding: 10px 0; border-bottom: 1px solid var(--border, rgba(142,142,147,.2)); font-size: 14px; }
+  .tcHistItem b { font-weight: 600; }
+  .tcHistItem .toolMeta { margin-top: 2px; }
+  .tpRespNote { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
+  .tpRespNote.warn { color: var(--red); }
   /* Второстепенная кнопка: контурная, отодвинута от основной — случайно не нажать */
   button.btnGhost { background: transparent; color: var(--muted); border: 1.5px solid var(--border, rgba(142,142,147,.45)); box-shadow: none;
     margin-top: 34px; font-weight: 600; font-size: 15px; padding: 12px; }
@@ -2750,6 +2778,7 @@
       <h1 style="margin-top:0;">Склад</h1>
       <div class="whoami" id="whSummary">&nbsp;</div>
       <div class="switchUser"><a id="whTrucksLink">История машин</a></div>
+      <button id="whToolsBtn" type="button" class="toolsEntry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Инструмент — поштучный учёт</button>
     </div>
     <div class="card tasksCard">
       <div class="segCtl" id="whTypeSeg" style="margin-bottom:10px;">
@@ -2775,7 +2804,7 @@
     <div class="card logo-card">
       <h1 style="margin-top:0;">Мои объекты</h1>
       <div class="whoami" id="fmSummary">&nbsp;</div>
-      <div class="switchUser"><a id="fmCabinetLink">Мой кабинет (смены)</a></div>
+      <div class="switchUser"><a id="fmCabinetLink">Мой кабинет (смены)</a> · <a id="fmToolsLink">Инструмент на объектах</a></div>
     </div>
     <div class="card" style="padding:6px;">
       <div class="segCtl" id="fmTab" style="margin:0;">
@@ -2998,6 +3027,94 @@
       <button id="whSaveMore" type="button">Сохранить и добавить ещё</button>
       <button id="whSave" type="button" style="background:var(--blue);">Сохранить</button>
       <div id="whFormStatus" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Инструмент: поштучный учёт -->
+  <div id="screenTools" style="display:none;">
+    <div class="card logo-card">
+      <h1 style="margin-top:0;">Инструмент</h1>
+      <div class="whoami" id="toolSummary">&nbsp;</div>
+      <div class="switchUser"><a id="toolsBack">← Назад</a></div>
+    </div>
+    <div class="card tasksCard">
+      <div class="segCtl" id="toolKindSeg" style="margin-bottom:10px;">
+        <button type="button" data-t="" class="on">Все</button>
+        <button type="button" data-t="Склад">Склад</button>
+        <button type="button" data-t="Объект">Объекты</button>
+        <button type="button" data-t="Другое">Другое</button>
+      </div>
+      <input id="toolSearch" type="search" placeholder="Поиск: название, серийный №, объект, ответственный" autocomplete="off">
+      <div id="toolChips" class="expChips" style="margin-top:8px;"></div>
+      <div class="toolSelBar"><a id="toolSelToggle" class="smallLinkBtn">Выбрать несколько</a></div>
+      <div id="toolList"></div>
+    </div>
+    <div id="toolMoveBar" class="toolMoveBar" hidden><button id="toolMoveSel" type="button">Переместить выбранные</button></div>
+    <button id="toolAddFab" type="button" class="fabAdd" aria-label="Добавить инструмент" title="Добавить инструмент"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+
+  <div id="screenToolCard" style="display:none;">
+    <div class="card logo-card">
+      <h1 style="margin-top:0;" id="tcTitle">Инструмент</h1>
+      <div class="whoami" id="tcSub">&nbsp;</div>
+      <div class="switchUser"><a id="tcBack">← Инструмент</a></div>
+    </div>
+    <div class="card" id="tcBody"></div>
+    <div class="card">
+      <button id="tcMove" type="button">Переместить</button>
+      <button id="tcEdit" type="button" class="btnGhost" style="margin-top:12px;">Изменить карточку</button>
+    </div>
+    <div class="card tasksCard">
+      <div class="apkHead">История перемещений</div>
+      <div id="tcHist"></div>
+    </div>
+  </div>
+
+  <div id="screenToolEdit" style="display:none;">
+    <div class="card logo-card">
+      <h1 style="margin-top:0;" id="teTitle">Новый инструмент</h1>
+      <div class="switchUser"><a id="teBack">← Инструмент</a></div>
+    </div>
+    <div class="card">
+      <label for="teCat">Категория *</label>
+      <input id="teCat" type="text" autocomplete="off" placeholder="Шуруповёрт, перфоратор, болгарка…">
+      <label for="teName">Наименование *</label>
+      <input id="teName" type="text" autocomplete="off" placeholder="Например: Перфоратор аккумуляторный">
+      <label for="teModel">Бренд / модель</label>
+      <input id="teModel" type="text" autocomplete="off" placeholder="Например: Makita DHR242">
+      <label for="teSerial">Серийный номер</label>
+      <input id="teSerial" type="text" autocomplete="off" autocapitalize="characters" placeholder="С шильдика на корпусе">
+      <label for="teState">Состояние</label>
+      <select id="teState"><option>Исправен</option><option>В ремонте</option><option>Неисправен</option><option>Списан</option><option>Утерян</option></select>
+      <div id="tePlaceBox">
+        <label>Где находится сейчас</label>
+        <div id="tePlace"></div>
+      </div>
+      <label>Фото (общий вид и шильдик с номером)</label>
+      <div id="tePhotosOld" class="photoGrid" style="display:none;"></div>
+      <input id="tePhotoInput" type="file" accept="image/*" capture="environment" multiple>
+      <div id="tePhotoPreview" class="photoPreviewRow"></div>
+      <label for="teComment">Комментарий</label>
+      <textarea id="teComment" class="autogrow" rows="1" placeholder="Комплектация: кейс, 2 аккумулятора, зарядка…"></textarea>
+      <button id="teSaveMore" type="button">Сохранить и добавить ещё</button>
+      <button id="teSave" type="button" style="background:var(--blue);">Сохранить</button>
+      <div id="teStatus" style="margin-top:10px;"></div>
+      <button id="teDone" type="button" class="btnGhost">Готово — к списку инструмента</button>
+    </div>
+  </div>
+
+  <div id="toolMoveModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="tmvTitle">
+    <div class="modalBox">
+      <h2 id="tmvTitle" style="margin-top:0; color: var(--text);">Переместить</h2>
+      <div id="tmvWhat" class="whoami" style="text-align:left; margin-bottom:10px;"></div>
+      <div id="tmvPlace"></div>
+      <label for="tmvComment">Комментарий</label>
+      <textarea id="tmvComment" class="autogrow" rows="1" placeholder="Необязательно: зачем, с кем передали"></textarea>
+      <div id="tmvStatus"></div>
+      <div class="calBtns">
+        <button id="tmvCancel" type="button" class="calCancel">Отмена</button>
+        <button id="tmvOk" type="button">Переместить</button>
+      </div>
     </div>
   </div>
 
@@ -3447,7 +3564,7 @@
     getMyTasks: 1, getTaskById: 1, getMyAbsences: 1, stats: 1, status: 1,
     adminGetTasks: 1, adminGetObjects: 1, adminGetEmployees: 1, adminGetAbsences: 1,
     adminExpenseOverview: 1, adminExpenseLookups: 1, adminServerVersion: 1,
-    adminCheckAccess: 1, adminAbsencePending: 1, version: 1, adminAttendance: 1, fmAttendance: 1, fmReports: 1, fmCash: 1, adminFmCash: 1, whGetItems: 1, whObjects: 1, whEquipment: 1, whTrucks: 1, getMyRoles: 1, adminGetAdminList: 1, login: 1, adminSalaryReport: 1
+    adminCheckAccess: 1, adminAbsencePending: 1, version: 1, adminAttendance: 1, fmAttendance: 1, fmReports: 1, fmCash: 1, adminFmCash: 1, toolList: 1, toolHistory: 1, whGetItems: 1, whObjects: 1, whEquipment: 1, whTrucks: 1, getMyRoles: 1, adminGetAdminList: 1, login: 1, adminSalaryReport: 1
   };
   // Какие сохранённые ответы устаревают после изменения. Неизвестное
   // изменение сбрасывает всё.
@@ -3467,7 +3584,7 @@
     adminSelfUpdate: ['adminServerVersion'],
     // пришло уведомление: задачи и заявки могли измениться
     pushReceived: ['getMyTasks', 'getTaskById', 'getMyAbsences', 'adminGetAbsences', 'adminGetTasks', 'adminAbsencePending'],
-    registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
+    toolSave: ['toolList', 'toolHistory'], toolMove: ['toolList', 'toolHistory'], registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
   };
   var SWR_PREFIX = 'sevmod_swr1|';
   function swrKey_(body) {
@@ -3881,6 +3998,7 @@
     if (name !== 'fmRep') { var w6 = document.getElementById('screenFmRep'); if (w6) w6.style.display = 'none'; }
     if (name !== 'fmExp') { var w7 = document.getElementById('screenFmExp'); if (w7) w7.style.display = 'none'; }
     if (name !== 'fmCashAdm') { var w8 = document.getElementById('screenFmCashAdm'); if (w8) w8.style.display = 'none'; }
+    ['tools', 'toolCard', 'toolEdit'].forEach(function (nm) { if (name !== nm) { var w = document.getElementById('screen' + nm.charAt(0).toUpperCase() + nm.slice(1)); if (w) w.style.display = 'none'; } });
     // Если show*Screen() сейчас вызван ИЗ обработчика popstate (то есть
     // браузер уже сам переместил указатель истории назад/вперёд) — заново
     // ничего не пушим, иначе история будет расти в обе стороны одновременно.
@@ -3952,6 +4070,9 @@
       case 'fmRep': showFmScreen_(); break;
       case 'fmExp': showFmScreen_(); break;
       case 'fmCashAdm': showAdminScreen(); break;
+      case 'tools': showToolsScreen_(); break;
+      case 'toolCard': if (state.toolId) showToolCard_(state.toolId); else showToolsScreen_(); break;
+      case 'toolEdit': showToolsScreen_(); break;
         default: showScanScreen();
       }
   }
@@ -3960,7 +4081,7 @@
   // Только на экранах с меняющимися данными. Экраны с формами не трогаем —
   // повторное открытие стёрло бы введённое.
   var PTR_SCREENS = { scan: 1, stats: 1, tasks: 1, taskDetail: 1, admin: 1, adminObjects: 1, adminAbsences: 1, adminRates: 1,
-    expHub: 1, expView: 1, expPay: 1, absLog: 1, salary: 1, wh: 1, whTrucks: 1, fm: 1, fmCashAdm: 1 };
+    expHub: 1, expView: 1, expPay: 1, absLog: 1, salary: 1, wh: 1, whTrucks: 1, fm: 1, fmCashAdm: 1, tools: 1, toolCard: 1 };
   var ptrEl = document.getElementById('ptr'), ptrY0 = 0, ptrX0 = 0, ptrDist = 0, ptrState = '', ptrBusy = false;
   var PTR_GO = 70, PTR_MAX = 110;
   function ptrScreen_() { var st = history.state; return st && st.screen ? st.screen : (currentUser && currentUser.phone ? 'scan' : ''); }
@@ -5083,6 +5204,282 @@
     fmApplyTab_();
     if (fmTab === 'rep') loadFmReports_(); else if (fmTab === 'cash') loadFmCash_(); else loadFm_();
   }
+  // ===== Инструмент: поштучный учёт =====
+  // Склад → ответственный кладовщик, объект → прораб объекта, «Другое» → кого указали.
+  var toolData = null, toolKind = '', toolCat = '', toolSelMode = false, toolSel = {}, toolCurId = '', toolEditId = '', toolFrom = 'wh';
+  var TOOL_ICO = {
+    'Склад': '<svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/></svg>',
+    'Объект': '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+    'Другое': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+  };
+  var TOOL_PLACES = ['Ремонт / сервис', 'У сотрудника', 'В машине', 'В офисе', 'На проверке'];
+  function toolFull_() { return !!(toolData && toolData.full); }
+  function showToolsScreen_(from) {
+    if (from) toolFrom = from;
+    hideAllScreens_();
+    document.getElementById('screenTools').style.display = 'block';
+    showBottomNav(); setActiveNav(toolFrom === 'fm' ? 'fm' : 'wh'); pushScreenState('tools');
+    document.getElementById('toolsBack').textContent = toolFrom === 'fm' ? '← Мои объекты' : '← Склад';
+    loadTools_();
+  }
+  function loadTools_(then) {
+    var list = document.getElementById('toolList'), body = { action: 'toolList', phone: currentUser && currentUser.phone };
+    if (!swrHas_(body) && !toolData) list.innerHTML = skeletonHtml_(4);
+    swrLoad_(body, function (res) {
+      if (!res || res.status !== 'ok') { list.innerHTML = '<div class="statsEmpty">' + escapeHtml((res && res.message) || 'Ошибка загрузки') + '</div>'; return; }
+      toolData = res; renderTools_(); if (then) then();
+    }, function (err) { list.innerHTML = '<div class="statsEmpty">Ошибка соединения: ' + escapeHtml(String(err)) + '</div>'; });
+  }
+  function toolById_(id) { return toolData ? (toolData.items || []).filter(function (t) { return t.id === id; })[0] : null; }
+  function toolBadge_(st) {
+    if (!st || st === 'Исправен') return '';
+    return '<span class="toolBadge' + (st === 'В ремонте' ? '' : ' bad') + '">' + escapeHtml(st) + '</span>';
+  }
+  function toolRespHtml_(t) {
+    if (!t.resp) return '<div class="toolResp warn">Ответственный: ' + escapeHtml(t.respRole || 'не назначен') + '</div>';
+    return '<div class="toolResp">Отв.: ' + escapeHtml(t.resp) + ' · ' + escapeHtml(t.respRole) + '</div>';
+  }
+  function renderTools_() {
+    var items = (toolData && toolData.items) || [], q = document.getElementById('toolSearch').value.trim().toLowerCase();
+    document.getElementById('toolAddFab').style.display = toolFull_() ? '' : 'none';
+    var cnt = { 'Склад': 0, 'Объект': 0, 'Другое': 0 }, bad = 0;
+    items.forEach(function (t) { cnt[t.kind]++; if (t.state !== 'Исправен') bad++; });
+    document.getElementById('toolSummary').textContent = items.length
+      ? 'Всего ' + items.length + ' · склад ' + cnt['Склад'] + ' · на объектах ' + cnt['Объект'] + ' · другое ' + cnt['Другое'] + (bad ? ' · не в работе ' + bad : '')
+      : (toolFull_() ? 'Пока пусто — добавьте первый инструмент кнопкой +' : 'На ваших объектах инструмент не числится');
+    var byKind = items.filter(function (t) { return !toolKind || t.kind === toolKind; });
+    var cats = {}; byKind.forEach(function (t) { cats[t.category] = (cats[t.category] || 0) + 1; });
+    if (toolCat && !cats[toolCat]) toolCat = '';
+    document.getElementById('toolChips').innerHTML = Object.keys(cats).length > 1 ? ['<button type="button" class="expChip' + (!toolCat ? ' on' : '') + '" data-c="">Все</button>']
+      .concat(Object.keys(cats).sort(function (a, b) { return a.localeCompare(b, 'ru'); }).map(function (c) {
+        return '<button type="button" class="expChip' + (toolCat === c ? ' on' : '') + '" data-c="' + escapeHtml(c) + '">' + escapeHtml(c) + ' ' + cats[c] + '</button>';
+      })).join('') : '';
+    var shown = byKind.filter(function (t) {
+      if (toolCat && t.category !== toolCat) return false;
+      if (!q) return true;
+      return [t.id, t.name, t.model, t.serial, t.category, t.where, t.resp, t.state].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) { return a.where.localeCompare(b.where, 'ru') || a.category.localeCompare(b.category, 'ru') || a.name.localeCompare(b.name, 'ru'); });
+    var list = document.getElementById('toolList');
+    if (!shown.length) { list.innerHTML = '<div class="statsEmpty">' + (items.length ? 'Ничего не найдено' : '&nbsp;') + '</div>'; }
+    else list.innerHTML = shown.map(function (t) {
+      return '<div class="toolItem' + (toolSel[t.id] ? ' sel' : '') + '" data-id="' + escapeHtml(t.id) + '">' + (toolSelMode ? '<div class="toolChk"></div>' : '') +
+        '<div class="toolMain"><div class="toolName">' + escapeHtml(t.name) + toolBadge_(t.state) + '</div>' +
+        '<div class="toolMeta">' + escapeHtml([t.id, t.category, t.model, t.serial ? 'S/N ' + t.serial : ''].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="toolWhere">' + (TOOL_ICO[t.kind] || '') + escapeHtml(t.where) + '</div>' + toolRespHtml_(t) + '</div></div>';
+    }).join('');
+    var n = Object.keys(toolSel).length;
+    document.getElementById('toolSelToggle').textContent = toolSelMode ? 'Отменить выбор' : 'Выбрать несколько';
+    document.getElementById('toolMoveBar').hidden = !(toolSelMode && n);
+    document.getElementById('toolMoveSel').textContent = 'Переместить выбранные (' + n + ')';
+  }
+  document.getElementById('toolSearch').addEventListener('input', renderTools_);
+  document.getElementById('toolKindSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-t]'); if (!b) return; toolKind = b.getAttribute('data-t'); segSet_('toolKindSeg', toolKind); renderTools_();
+  });
+  document.getElementById('toolChips').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-c]'); if (!b) return; toolCat = b.getAttribute('data-c'); renderTools_();
+  });
+  document.getElementById('toolSelToggle').addEventListener('click', function () { toolSelMode = !toolSelMode; toolSel = {}; renderTools_(); });
+  document.getElementById('toolList').addEventListener('click', function (e) {
+    var it = e.target.closest('.toolItem'); if (!it) return;
+    var id = it.getAttribute('data-id');
+    if (toolSelMode) { if (toolSel[id]) delete toolSel[id]; else toolSel[id] = 1; renderTools_(); return; }
+    showToolCard_(id);
+  });
+  document.getElementById('toolsBack').addEventListener('click', function () { if (toolFrom === 'fm') showFmScreen_(); else showWarehouseScreen(); });
+  document.getElementById('whToolsBtn').addEventListener('click', function () { showToolsScreen_('wh'); });
+  document.getElementById('fmToolsLink').addEventListener('click', function () { showToolsScreen_('fm'); });
+  document.getElementById('toolAddFab').addEventListener('click', function () { openToolEdit_(''); });
+  document.getElementById('toolMoveSel').addEventListener('click', function () { openToolMove_(Object.keys(toolSel)); });
+
+  // ----- Выбор места: Склад / Объект / Другое (форма и окно перемещения) -----
+  function placePicker_(boxId) {
+    var box = document.getElementById(boxId), pre = boxId + '_';
+    box.innerHTML = '<div class="segCtl" id="' + pre + 'kind" style="margin:0 0 10px;"><button type="button" data-t="Склад" class="on">Склад</button>' +
+      '<button type="button" data-t="Объект">Объект</button><button type="button" data-t="Другое">Другое место</button></div>' +
+      '<div id="' + pre + 'obj" style="display:none;"><label>Объект *</label><input id="' + pre + 'objIn" type="text" autocomplete="off" placeholder="Начните вводить название…"></div>' +
+      '<div id="' + pre + 'oth" style="display:none;"><label>Где *</label><input id="' + pre + 'place" type="text" autocomplete="off" placeholder="Ремонт, у сотрудника, в машине…">' +
+      '<label>Ответственный *</label><input id="' + pre + 'resp" type="text" autocomplete="off" placeholder="Кто отвечает за инструмент"></div>' +
+      '<div id="' + pre + 'note" class="tpRespNote"></div>';
+    var kindEl = document.getElementById(pre + 'kind'), objIn = document.getElementById(pre + 'objIn'), plIn = document.getElementById(pre + 'place'), rIn = document.getElementById(pre + 'resp');
+    function objs_() { return (toolData && toolData.objects) || []; }
+    function people_() { return (toolData && toolData.people) || []; }
+    initAutocomplete(objIn, function () { return objs_().map(function (o) { return o.name; }); });
+    initAutocomplete(plIn, function () { return TOOL_PLACES; });
+    initAutocomplete(rIn, function () { return people_().map(function (p) { return p.name; }); });
+    function kind_() { var b = kindEl.querySelector('button.on'); return b ? b.getAttribute('data-t') : 'Склад'; }
+    function note_() {
+      var k = kind_(), n = document.getElementById(pre + 'note'), txt = '', warn = false;
+      document.getElementById(pre + 'obj').style.display = k === 'Объект' ? '' : 'none';
+      document.getElementById(pre + 'oth').style.display = k === 'Другое' ? '' : 'none';
+      if (k === 'Склад') { var ks = (toolData && toolData.keepers) || []; txt = ks.length ? 'Ответственный: кладовщик ' + ks.join(', ') : 'Кладовщик не назначен'; warn = !ks.length; }
+      else if (k === 'Объект') {
+        var o = objs_().filter(function (x) { return x.name === objIn.value.trim(); })[0];
+        txt = !objIn.value.trim() ? 'Ответственным станет прораб объекта' : !o ? 'Выберите объект из списка' : o.foreman ? 'Ответственный: прораб ' + o.foreman : 'У объекта не назначен прораб — назначьте в «Объектах»';
+        warn = !!(objIn.value.trim() && (!o || !o.foreman));
+      } else txt = 'Без ответственного инструмент в «другом месте» не оформить';
+      n.textContent = txt; n.className = 'tpRespNote' + (warn ? ' warn' : '');
+    }
+    kindEl.addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; segSet_(pre + 'kind', b.getAttribute('data-t')); note_(); });
+    ['input', 'change'].forEach(function (ev) { objIn.addEventListener(ev, note_); });
+    return {
+      reset: function (k) { segSet_(pre + 'kind', k || 'Склад'); objIn.value = ''; plIn.value = ''; rIn.value = ''; note_(); },
+      get: function () {
+        var k = kind_();
+        if (k === 'Объект') {
+          var o = objs_().filter(function (x) { return x.name === objIn.value.trim(); })[0];
+          if (!o) return { error: 'Выберите объект из списка' };
+          return { kind: k, place: o.name };
+        }
+        if (k === 'Другое') {
+          if (!plIn.value.trim()) return { error: 'Укажите, где будет инструмент' };
+          var p = people_().filter(function (x) { return x.name === rIn.value.trim(); })[0];
+          if (!rIn.value.trim()) return { error: 'Укажите ответственного' };
+          return { kind: k, place: plIn.value.trim(), respName: rIn.value.trim(), respPhone: p ? p.phone : '' };
+        }
+        return { kind: 'Склад', place: '' };
+      },
+      refresh: note_
+    };
+  }
+  var tePlace = placePicker_('tePlace'), tmvPlace = placePicker_('tmvPlace');
+
+  // ----- Карточка -----
+  function showToolCard_(id) {
+    toolCurId = id;
+    hideAllScreens_();
+    document.getElementById('screenToolCard').style.display = 'block';
+    showBottomNav(); setActiveNav(toolFrom === 'fm' ? 'fm' : 'wh'); pushScreenState('toolCard', { toolId: id });
+    if (!toolData) { loadTools_(function () { renderToolCard_(); }); } else { renderToolCard_(); loadTools_(function () { if (toolCurId === id) renderToolCard_(); }); }
+    var h = document.getElementById('tcHist'), body = { action: 'toolHistory', phone: currentUser && currentUser.phone, id: id };
+    if (!swrHas_(body)) h.innerHTML = skeletonHtml_(2);
+    swrLoad_(body, function (res) {
+      if (toolCurId !== id) return;
+      if (!res || res.status !== 'ok') { h.innerHTML = '<div class="statsEmpty">' + escapeHtml((res && res.message) || 'Ошибка') + '</div>'; return; }
+      h.innerHTML = (res.items || []).length ? res.items.map(function (x) {
+        return '<div class="tcHistItem"><b>' + escapeHtml(x.from) + ' → ' + escapeHtml(x.to) + '</b><div class="toolMeta">' + escapeHtml(x.date) + ' · оформил ' + escapeHtml(x.by) +
+          (x.resp ? ' · отв. ' + escapeHtml(x.resp) : '') + '</div>' + (x.comment ? '<div class="toolMeta">' + escapeHtml(x.comment) + '</div>' : '') + '</div>';
+      }).join('') : '<div class="statsEmpty">Перемещений пока не было</div>';
+    }, function () { h.innerHTML = '<div class="statsEmpty">Нет связи</div>'; });
+  }
+  function renderToolCard_() {
+    var t = toolById_(toolCurId), b = document.getElementById('tcBody');
+    if (!t) { b.innerHTML = '<div class="statsEmpty">Инструмент не найден</div>'; return; }
+    document.getElementById('tcTitle').textContent = t.name;
+    document.getElementById('tcSub').textContent = [t.id, t.category].join(' · ');
+    var row = function (k, v) { return v ? '<div class="tcRow"><span>' + k + '</span><span>' + escapeHtml(v) + '</span></div>' : ''; };
+    b.innerHTML = '<div class="toolWhere" style="margin-top:0">' + (TOOL_ICO[t.kind] || '') + 'Сейчас:</div><div class="tcWhere">' + escapeHtml(t.where) + '</div>' + toolRespHtml_(t) +
+      '<div style="margin-top:10px"></div>' + row('Состояние', t.state) + row('Бренд / модель', t.model) + row('Серийный номер', t.serial) + row('Инв. номер', t.id) +
+      row('Добавлен', t.created) + row('Изменён', t.updated ? t.updated + (t.by ? ' · ' + t.by : '') : '') +
+      (t.comment ? '<div class="toolMeta" style="margin-top:10px; white-space:pre-wrap;">' + escapeHtml(t.comment) + '</div>' : '') +
+      (t.photos && t.photos.length ? '<div class="photoGrid" style="display:flex; margin-top:10px;">' + photoStripInner_(t.photos) + '</div>' : '');
+    document.getElementById('tcEdit').style.display = toolFull_() ? '' : 'none';
+  }
+  document.getElementById('tcBack').addEventListener('click', function () { showToolsScreen_(); });
+  document.getElementById('tcMove').addEventListener('click', function () { openToolMove_([toolCurId]); });
+  document.getElementById('tcEdit').addEventListener('click', function () { openToolEdit_(toolCurId); });
+
+  // ----- Перемещение -----
+  var tmvIds = [], tmvModal = document.getElementById('toolMoveModal');
+  function openToolMove_(ids) {
+    tmvIds = ids.filter(function (id) { return toolById_(id); }); if (!tmvIds.length) return;
+    var first = toolById_(tmvIds[0]);
+    document.getElementById('tmvTitle').textContent = tmvIds.length === 1 ? 'Переместить' : 'Переместить ' + tmvIds.length + ' ед.';
+    document.getElementById('tmvWhat').textContent = tmvIds.length === 1 ? first.name + ' (' + first.id + ') — сейчас: ' + first.where
+      : tmvIds.map(function (id) { return toolById_(id).name; }).slice(0, 4).join(', ') + (tmvIds.length > 4 ? '…' : '');
+    tmvPlace.reset(first.kind === 'Склад' ? 'Объект' : 'Склад');
+    document.getElementById('tmvComment').value = '';
+    document.getElementById('tmvStatus').textContent = ''; document.getElementById('tmvStatus').className = '';
+    tmvModal.classList.add('open');
+  }
+  function closeToolMove_() { tmvModal.classList.remove('open'); }
+  document.getElementById('tmvCancel').addEventListener('click', closeToolMove_);
+  tmvModal.addEventListener('click', function (e) { if (e.target === tmvModal) closeToolMove_(); });
+  document.getElementById('tmvOk').addEventListener('click', function () {
+    var st = document.getElementById('tmvStatus'), btn = this, to = tmvPlace.get();
+    if (to.error) { st.textContent = to.error; st.className = 'error'; return; }
+    btn.disabled = true; st.textContent = 'Оформляю…'; st.className = '';
+    apiPost({ action: 'toolMove', phone: currentUser.phone, ids: tmvIds, to: to, comment: document.getElementById('tmvComment').value.trim() }).then(function (res) {
+      btn.disabled = false;
+      if (!res || res.status !== 'ok') { st.textContent = (res && res.message) || 'Не получилось'; st.className = 'error'; return; }
+      (res.items || []).forEach(function (it) { var items = toolData.items; for (var i = 0; i < items.length; i++) if (items[i].id === it.id) items[i] = it; });
+      closeToolMove_(); toolSel = {}; toolSelMode = false;
+      toast_((res.items.length === 1 ? res.items[0].name : res.items.length + ' ед.') + ' → ' + res.items[0].where + (res.items[0].resp ? '. Отв.: ' + res.items[0].resp : ''), 'ok');
+      if (document.getElementById('screenToolCard').style.display === 'block') showToolCard_(toolCurId); else { renderTools_(); loadTools_(); }
+    }).catch(function (err) { btn.disabled = false; st.textContent = 'Ошибка соединения: ' + err; st.className = 'error'; });
+  });
+
+  // ----- Добавление / правка карточки -----
+  var teUp = photoUploader_('tePhotoInput', 'tePhotoPreview', 'wh'), teOldPhotos = [];
+  initAutocomplete(document.getElementById('teCat'), function () { return (toolData && toolData.categories) || []; });
+  initAutocomplete(document.getElementById('teName'), function () {
+    var c = document.getElementById('teCat').value.trim(), seen = {};
+    return ((toolData && toolData.items) || []).filter(function (t) { return !c || t.category === c; }).map(function (t) { return t.name; })
+      .filter(function (n) { if (seen[n]) return false; seen[n] = 1; return true; });
+  });
+  document.getElementById('teCat').addEventListener('change', function () {
+    var n = document.getElementById('teName'); if (!n.value.trim()) n.value = this.value.trim() === 'Прочее' ? '' : this.value.trim();
+  });
+  function openToolEdit_(id) {
+    toolEditId = id || '';
+    var t = id ? toolById_(id) : null;
+    hideAllScreens_();
+    document.getElementById('screenToolEdit').style.display = 'block';
+    showBottomNav(); pushScreenState('toolEdit');
+    document.getElementById('teTitle').textContent = t ? 'Изменить: ' + t.id : 'Новый инструмент';
+    document.getElementById('teCat').value = t ? t.category : '';
+    document.getElementById('teName').value = t ? t.name : '';
+    document.getElementById('teModel').value = t ? t.model : '';
+    document.getElementById('teSerial').value = t ? t.serial : '';
+    document.getElementById('teComment').value = t ? t.comment : '';
+    document.getElementById('teState').value = t ? t.state : 'Исправен';
+    document.getElementById('tePlaceBox').style.display = t ? 'none' : '';
+    document.getElementById('teSaveMore').style.display = t ? 'none' : '';
+    if (!t) tePlace.reset('Склад');
+    teOldPhotos = t ? (t.photos || []).slice() : [];
+    var old = document.getElementById('tePhotosOld');
+    old.innerHTML = teOldPhotos.length ? photoStripInner_(teOldPhotos) : ''; old.style.display = teOldPhotos.length ? 'flex' : 'none';
+    teUp.reset();
+    document.getElementById('teStatus').textContent = ''; document.getElementById('teStatus').className = '';
+    if (!toolData) loadTools_(function () { if (!t) tePlace.refresh(); });
+    window.scrollTo(0, 0);
+  }
+  function saveTool_(more, force) {
+    var st = document.getElementById('teStatus'), btn = document.getElementById(more ? 'teSaveMore' : 'teSave');
+    var cat = document.getElementById('teCat').value.trim(), name = document.getElementById('teName').value.trim();
+    if (!cat) { st.textContent = 'Укажите категорию'; st.className = 'error'; return; }
+    if (!name) { st.textContent = 'Укажите наименование'; st.className = 'error'; return; }
+    var to = toolEditId ? null : tePlace.get();
+    if (to && to.error) { st.textContent = to.error; st.className = 'error'; return; }
+    withUploadedPhotos_(teUp, st, btn, function (urls) {
+      var tool = { id: toolEditId, category: cat, name: name, model: document.getElementById('teModel').value.trim(), serial: document.getElementById('teSerial').value.trim(),
+        state: document.getElementById('teState').value, comment: document.getElementById('teComment').value.trim(), photos: teOldPhotos.concat(urls), to: to, force: !!force };
+      btn.disabled = true; st.textContent = 'Сохраняю…'; st.className = '';
+      apiPost({ action: 'toolSave', phone: currentUser.phone, tool: tool }).then(function (res) {
+        btn.disabled = false;
+        if (res && res.status === 'dup') { st.textContent = ''; if (confirm(res.message + '\n\nВсё равно сохранить?')) saveTool_(more, true); return; }
+        if (!res || res.status !== 'ok') { st.textContent = (res && res.message) || 'Не получилось сохранить'; st.className = 'error'; return; }
+        var it = res.item, items = toolData ? toolData.items : [], found = false;
+        for (var i = 0; i < items.length; i++) if (items[i].id === it.id) { items[i] = it; found = true; }
+        if (!found && toolData) items.push(it);
+        if (more) {
+          // следующий такой же: категория, название, модель и место остаются — меняется серийный номер
+          document.getElementById('teSerial').value = ''; teUp.reset(); teOldPhotos = [];
+          document.getElementById('tePhotosOld').style.display = 'none';
+          st.textContent = '✓ Добавлен ' + it.id + ' ' + it.name + (it.serial ? ' (S/N ' + it.serial + ')' : '') + ' — ' + it.where + '. Введите следующий серийный номер.'; st.className = 'success';
+          document.getElementById('teSerial').focus();
+          return;
+        }
+        toast_((toolEditId ? 'Сохранено: ' : 'Добавлен ') + it.id + ' ' + it.name, 'ok');
+        showToolCard_(it.id);
+      }).catch(function (err) { btn.disabled = false; st.textContent = 'Ошибка соединения: ' + err; st.className = 'error'; });
+    });
+  }
+  document.getElementById('teSave').addEventListener('click', function () { saveTool_(false); });
+  document.getElementById('teSaveMore').addEventListener('click', function () { saveTool_(true); });
+  document.getElementById('teBack').addEventListener('click', function () { if (toolEditId) showToolCard_(toolEditId); else showToolsScreen_(); });
+  document.getElementById('teDone').addEventListener('click', function () { showToolsScreen_(); });
+
   // ----- Фотоотчёты -----
   var fmTab = 'att', fmRepDays = 7, fmRepObj = '', fmRepRes = null, fmDayRep = {}, fmMyObjects = [];
   try { fmTab = localStorage.getItem('sevmod_fm_tab') || 'att'; } catch (e) {}

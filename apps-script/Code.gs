@@ -1,3 +1,4 @@
+// v130: учёт инструмента поштучно — карточки (серийный номер, категория, состояние), перемещения, ответственный.
 // v129: диагностика ввода текста (временная) — лист «Диагностика ввода».
 // v128: передача подотчёта прорабу — защита от двойной записи (повтор того же запроса и такой же перевод за 15 минут).
 // v127: детали оплаты при добавлении расходов — общие ('*') для тех, кого нет в окне.
@@ -570,6 +571,10 @@ function doPost(e) {
     if (data.action === 'fmAttendance') return jsonOutput(fmAttendance(data.phone, data.date));
     if (data.action === 'whTrucks') return jsonOutput(whTrucks(data.phone));
     if (data.action === 'whMove') return jsonOutput(whMove(data.phone, data.move));
+    if (data.action === 'toolList') return jsonOutput(toolList(data.phone));
+    if (data.action === 'toolSave') return jsonOutput(toolSave(data.phone, data.tool));
+    if (data.action === 'toolMove') return jsonOutput(toolMove(data.phone, data.ids, data.to, data.comment));
+    if (data.action === 'toolHistory') return jsonOutput(toolHistory(data.phone, data.id));
     if (data.action === 'whEquipment') return jsonOutput(whEquipment(data.phone));
     if (data.action === 'whShip') return jsonOutput(whShip(data.phone, data.shipment));
     if (data.action === 'whReceive') return jsonOutput(whReceive(data.phone, data.receipt));
@@ -4627,7 +4632,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v129';
+var CODE_VERSION = 'v130';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',
@@ -7100,4 +7105,219 @@ function diagInput_(phone, ua, field, log) {
   if (sh.getLastRow() > 400) return { status: 'ok', skipped: true };
   sh.appendRow([new Date(), p, String(ua || '').slice(0, 300), String(field || '').slice(0, 60), String(log || '').slice(0, 45000)]);
   return { status: 'ok' };
+}
+
+
+// ===================== ИНСТРУМЕНТ (v130) =====================
+// Поштучный учёт электроинструмента и оборудования: одна строка — один
+// экземпляр (свой ID и серийный номер). «Где»: Склад / Объект / Другое.
+// Ответственный: на складе — кладовщик, на объекте — прораб объекта (лист
+// «Объекты», колонка «Прораб»), в другом месте — человек, указанный при перемещении.
+var TOOL_SHEET = 'Инструмент', TOOL_LOG_SHEET = 'Инструмент — перемещения';
+var TOOL_HEADERS = ['ID', 'Наименование', 'Категория', 'Бренд / модель', 'Серийный номер', 'Состояние', 'Где', 'Место',
+  'Ответственный (другое место)', 'Тел. ответственного', 'Фото', 'Комментарий', 'Добавлен', 'Изменён', 'Кто изменил'];
+var TL = { ID: 1, NAME: 2, CAT: 3, MODEL: 4, SERIAL: 5, STATE: 6, KIND: 7, PLACE: 8, RESP: 9, RESP_PHONE: 10, PHOTOS: 11, COMMENT: 12, CREATED: 13, UPDATED: 14, BY: 15 };
+var TOOL_LOG_HEADERS = ['Дата', 'ID', 'Наименование', 'Серийный номер', 'Откуда', 'Куда', 'Ответственный после', 'Кто оформил', 'Комментарий'];
+var TOOL_STATES = ['Исправен', 'В ремонте', 'Неисправен', 'Списан', 'Утерян'];
+var TOOL_CATEGORIES = ['Шуруповёрт', 'Дрель', 'Перфоратор', 'Отбойный молоток', 'Болгарка (УШМ)', 'Циркулярная пила', 'Торцовочная пила',
+  'Сабельная пила', 'Лобзик', 'Штроборез', 'Миксер строительный', 'Фен строительный', 'Шлифмашина', 'Фрезер', 'Рубанок', 'Гайковёрт',
+  'Заклёпочник', 'Степлер строительный', 'Монтажный пистолет', 'Сварочный аппарат', 'Паяльник для труб', 'Резьбонарезной инструмент',
+  'Опрессовщик', 'Пресс-инструмент', 'Генератор', 'Компрессор', 'Краскопульт', 'Пылесос строительный', 'Тепловая пушка', 'Осушитель',
+  'Лазерный уровень', 'Нивелир', 'Дальномер', 'Детектор проводки', 'Мультиметр', 'Тепловизор', 'Плиткорез', 'Алмазная установка',
+  'Вибратор для бетона', 'Затирочная машина', 'Бетономешалка', 'Стремянка / лестница', 'Леса / вышка-тура', 'Удлинитель / катушка',
+  'Прожектор', 'Аккумулятор', 'Зарядное устройство', 'Прочее'];
+function toolSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(TOOL_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(TOOL_SHEET);
+    sh.getRange(1, 1, 1, TOOL_HEADERS.length).setValues([TOOL_HEADERS]).setFontWeight('bold').setBackground('#e8eaf6');
+    sh.setFrozenRows(1); sh.setColumnWidth(2, 220); sh.setColumnWidth(8, 200);
+  }
+  return sh;
+}
+function toolLogSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(TOOL_LOG_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(TOOL_LOG_SHEET);
+    sh.getRange(1, 1, 1, TOOL_LOG_HEADERS.length).setValues([TOOL_LOG_HEADERS]).setFontWeight('bold').setBackground('#e8eaf6');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function toolKind_(k) { k = String(k || '').trim(); return k === 'Объект' || k === 'Другое' ? k : 'Склад'; }
+function toolWhereText_(kind, place) { return kind === 'Склад' ? 'Склад' + (place ? ' (' + place + ')' : '') : kind === 'Объект' ? 'Объект «' + place + '»' : place || 'Другое место'; }
+// Справочники для расчёта ответственного: объекты → прораб, кладовщики, люди.
+function toolCtx_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), people = [], byPhone = {}, keepers = [], admins = [];
+  var es = ss.getSheetByName('Сотрудники');
+  if (es && es.getLastRow() > 1) es.getRange(2, 1, es.getLastRow() - 1, Math.max(es.getLastColumn(), 7)).getValues().forEach(function (r) {
+    var p = normalizePhone_(r[1]), nm = String(r[0] || '').trim(); if (!p || !nm) return;
+    byPhone[p] = nm; people.push({ name: nm, phone: p });
+    var roles = empRowRoles_(r), adm = r[6] === true || String(r[6]).trim().toUpperCase() === 'TRUE';
+    if (adm) admins.push({ name: nm, phone: p }); else if (roles.indexOf('storekeeper') >= 0) keepers.push({ name: nm, phone: p });
+  });
+  if (!keepers.length) keepers = admins;
+  var objects = [], objMap = {}, os = ss.getSheetByName('Объекты');
+  if (os && os.getLastRow() > 1) os.getRange(2, 1, os.getLastRow() - 1, OBJ_COL.FOREMAN).getValues().forEach(function (r) {
+    var nm = String(r[0] || '').trim(); if (!nm) return;
+    var fp = normalizePhone_(r[OBJ_COL.FOREMAN - 1]);
+    var o = { name: nm, foreman: fp ? (byPhone[fp] || '') : '', foremanPhone: fp || '' };
+    objects.push(o); objMap[objKey_(nm)] = o;
+  });
+  return { people: people, byPhone: byPhone, keepers: keepers, objects: objects, objMap: objMap };
+}
+function toolResp_(ctx, kind, place, respName, respPhone) {
+  if (kind === 'Склад') return { name: ctx.keepers.map(function (k) { return k.name; }).join(', '), phones: ctx.keepers.map(function (k) { return k.phone; }), role: 'кладовщик' };
+  if (kind === 'Объект') {
+    var o = ctx.objMap[objKey_(place)];
+    return o && o.foreman ? { name: o.foreman, phones: [o.foremanPhone], role: 'прораб объекта' } : { name: '', phones: [], role: 'прораб объекта не назначен' };
+  }
+  return { name: String(respName || ''), phones: respPhone ? [normalizePhone_(respPhone)] : [], role: 'указан при перемещении' };
+}
+function toolRowToItem_(r, ctx) {
+  var fmt = function (d) { return d instanceof Date ? Utilities.formatDate(d, 'Europe/Moscow', 'dd.MM.yyyy HH:mm') : ''; };
+  var kind = toolKind_(r[TL.KIND - 1]), place = String(r[TL.PLACE - 1] || '').trim();
+  var resp = toolResp_(ctx, kind, place, r[TL.RESP - 1], r[TL.RESP_PHONE - 1]);
+  return { id: String(r[TL.ID - 1]), name: String(r[TL.NAME - 1] || ''), category: String(r[TL.CAT - 1] || ''), model: String(r[TL.MODEL - 1] || ''),
+    serial: String(r[TL.SERIAL - 1] || ''), state: String(r[TL.STATE - 1] || 'Исправен'), kind: kind, place: place, where: toolWhereText_(kind, place),
+    resp: resp.name, respRole: resp.role, respPhones: resp.phones, photos: urlsToArray_(r[TL.PHOTOS - 1]), comment: String(r[TL.COMMENT - 1] || ''),
+    created: fmt(r[TL.CREATED - 1]), updated: fmt(r[TL.UPDATED - 1]), by: String(r[TL.BY - 1] || '') };
+}
+// Кто что может: кладовщик и администратор — всё; прораб — видит и
+// перемещает инструмент, который числится на его объектах.
+function toolAuth_(phone) {
+  var p = normalizePhone_(phone), emp = p && findEmployeeByPhone(p);
+  if (!emp) return { ok: false, error: 'Сотрудник не найден' };
+  if (hasRole_(p, 'storekeeper')) return { ok: true, phone: p, name: emp.name, full: true };
+  if (hasRole_(p, 'foreman')) return { ok: true, phone: p, name: emp.name, full: false, mine: fmObjects_(p) };
+  return { ok: false, error: 'Инструмент доступен кладовщику, прорабу и администратору' };
+}
+function toolRows_() {
+  var sh = toolSheet_(); if (sh.getLastRow() < 2) return { sh: sh, rows: [] };
+  return { sh: sh, rows: sh.getRange(2, 1, sh.getLastRow() - 1, TOOL_HEADERS.length).getValues() };
+}
+function toolMineOk_(a, item) {
+  if (a.full) return true;
+  if (item.kind !== 'Объект') return false;
+  var k = objKey_(item.place); return (a.mine || []).some(function (o) { return objKey_(o) === k; });
+}
+function toolList(phone) {
+  var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
+  var ctx = toolCtx_(), t = toolRows_();
+  var items = t.rows.filter(function (r) { return String(r[TL.ID - 1]).trim(); }).map(function (r) { return toolRowToItem_(r, ctx); })
+    .filter(function (it) { return toolMineOk_(a, it); });
+  var cats = TOOL_CATEGORIES.slice();
+  items.forEach(function (it) { if (it.category && cats.indexOf(it.category) < 0) cats.push(it.category); });
+  return { status: 'ok', full: a.full, items: items, categories: cats, states: TOOL_STATES,
+    objects: a.full ? ctx.objects : ctx.objects.filter(function (o) { return true; }),
+    people: ctx.people, keepers: ctx.keepers.map(function (k) { return k.name; }) };
+}
+function toolNextId_(rows) {
+  var max = 0;
+  rows.forEach(function (r) { var m = String(r[TL.ID - 1]).match(/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+  return 'И-' + ('0000' + (max + 1)).slice(-4);
+}
+function toolLog_(item, from, to, resp, who, comment) {
+  var sh = toolLogSheet_();
+  sh.appendRow([new Date(), item.id, item.name, item.serial, from, to, resp, who, comment || '']);
+  sh.getRange(sh.getLastRow(), 1).setNumberFormat('dd.MM.yyyy HH:mm');
+}
+// Новая карточка (без id) или правка существующей. Место новой — из tool.to
+// (по умолчанию склад). Повтор серийного номера — отказ, если не force.
+function toolSave(phone, tool) {
+  var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
+  if (!a.full) return { status: 'error', message: 'Добавлять и править карточки может кладовщик или администратор' };
+  tool = tool || {};
+  var name = String(tool.name || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+  var cat = String(tool.category || '').trim().slice(0, 60);
+  if (!name) return { status: 'error', message: 'Укажите наименование' };
+  if (!cat) return { status: 'error', message: 'Укажите категорию' };
+  var serial = String(tool.serial || '').trim().slice(0, 80), state = TOOL_STATES.indexOf(tool.state) >= 0 ? tool.state : 'Исправен';
+  var photos = (tool.photos || []).filter(function (u) { return /^https:\/\//.test(String(u)); }).slice(0, 20).join('\n');
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var t = toolRows_(), ctx = toolCtx_(), now = new Date();
+    if (serial && !tool.force) {
+      var dup = t.rows.filter(function (r) { return String(r[TL.SERIAL - 1]).trim().toLowerCase() === serial.toLowerCase() && String(r[TL.ID - 1]) !== String(tool.id || ''); })[0];
+      if (dup) return { status: 'dup', message: 'Серийный номер «' + serial + '» уже есть: ' + dup[TL.ID - 1] + ' ' + dup[TL.NAME - 1] };
+    }
+    if (tool.id) {
+      for (var i = 0; i < t.rows.length; i++) if (String(t.rows[i][TL.ID - 1]) === String(tool.id)) {
+        var row = i + 2, r = t.rows[i];
+        t.sh.getRange(row, TL.NAME, 1, 4).setValues([[name, cat, String(tool.model || '').trim().slice(0, 100), serial]]);
+        t.sh.getRange(row, TL.STATE).setValue(state);
+        t.sh.getRange(row, TL.PHOTOS).setValue(photos);
+        t.sh.getRange(row, TL.COMMENT).setValue(String(tool.comment || '').trim().slice(0, 1000));
+        t.sh.getRange(row, TL.UPDATED, 1, 2).setValues([[now, a.name]]);
+        if (String(r[TL.STATE - 1] || 'Исправен') !== state) {
+          var it0 = toolRowToItem_(t.sh.getRange(row, 1, 1, TOOL_HEADERS.length).getValues()[0], ctx);
+          toolLog_(it0, 'Состояние: ' + (r[TL.STATE - 1] || 'Исправен'), 'Состояние: ' + state, it0.resp, a.name, '');
+        }
+        return { status: 'ok', item: toolRowToItem_(t.sh.getRange(row, 1, 1, TOOL_HEADERS.length).getValues()[0], ctx) };
+      }
+      return { status: 'error', message: 'Карточка не найдена' };
+    }
+    var to = toolTarget_(tool.to || { kind: 'Склад' }, ctx); if (to.error) return { status: 'error', message: to.error };
+    var id = toolNextId_(t.rows);
+    var vals = [id, name, cat, String(tool.model || '').trim().slice(0, 100), serial, state, to.kind, to.place, to.respName, to.respPhone, photos,
+      String(tool.comment || '').trim().slice(0, 1000), now, now, a.name];
+    t.sh.appendRow(vals);
+    var it = toolRowToItem_(vals, ctx);
+    toolLog_(it, 'Добавлен', it.where, it.resp, a.name, 'Новая карточка');
+    return { status: 'ok', item: it };
+  } finally { lock.releaseLock(); }
+}
+function toolTarget_(to, ctx) {
+  var kind = toolKind_(to.kind), place = String(to.place || '').replace(/\s+/g, ' ').trim().slice(0, 120), rn = '', rp = '';
+  if (kind === 'Объект') {
+    var o = ctx.objMap[objKey_(place)]; if (!o) return { error: 'Выберите объект из списка' };
+    place = o.name;
+  } else if (kind === 'Другое') {
+    if (!place) return { error: 'Укажите, где будет инструмент (ремонт, у сотрудника, в машине…)' };
+    rp = normalizePhone_(to.respPhone || '');
+    rn = rp && ctx.byPhone[rp] ? ctx.byPhone[rp] : String(to.respName || '').trim();
+    if (!rn) return { error: 'Укажите ответственного — без него инструмент в «другом месте» не оформить' };
+  }
+  return { kind: kind, place: place, respName: rn, respPhone: rp };
+}
+// Перемещение одного или нескольких экземпляров (ids) в новое место.
+function toolMove(phone, ids, to, comment) {
+  var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
+  ids = (ids || []).map(String).filter(Boolean);
+  if (!ids.length) return { status: 'error', message: 'Не выбран инструмент' };
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var t = toolRows_(), ctx = toolCtx_(), tg = toolTarget_(to || {}, ctx);
+    if (tg.error) return { status: 'error', message: tg.error };
+    var now = new Date(), moved = [], notes = String(comment || '').trim().slice(0, 500);
+    for (var i = 0; i < t.rows.length; i++) {
+      var r = t.rows[i]; if (ids.indexOf(String(r[TL.ID - 1])) < 0) continue;
+      var before = toolRowToItem_(r, ctx);
+      if (!toolMineOk_(a, before)) return { status: 'error', message: before.id + ' ' + before.name + ' — не на вашем объекте' };
+      var row = i + 2;
+      t.sh.getRange(row, TL.KIND, 1, 4).setValues([[tg.kind, tg.place, tg.respName, tg.respPhone]]);
+      t.sh.getRange(row, TL.UPDATED, 1, 2).setValues([[now, a.name]]);
+      var after = toolRowToItem_(t.sh.getRange(row, 1, 1, TOOL_HEADERS.length).getValues()[0], ctx);
+      toolLog_(after, before.where, after.where, after.resp, a.name, notes);
+      moved.push(after);
+    }
+    if (!moved.length) return { status: 'error', message: 'Инструмент не найден' };
+    // Новому ответственному — уведомление (кроме того, кто оформил).
+    try {
+      var to2 = moved[0].respPhones.filter(function (p) { return p && p !== a.phone; });
+      if (to2.length) sendPush_(to2, 'Инструмент: вы ответственный', moved.length === 1 ? moved[0].name + ' (' + moved[0].id + ') → ' + moved[0].where
+        : moved.length + ' ед. → ' + moved[0].where, { screen: 'tools', tag: 'tools' });
+    } catch (e) {}
+    return { status: 'ok', items: moved };
+  } finally { lock.releaseLock(); }
+}
+function toolHistory(phone, id) {
+  var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
+  var sh = toolLogSheet_(), out = [];
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, TOOL_LOG_HEADERS.length).getValues().forEach(function (r) {
+    if (String(r[1]) !== String(id)) return;
+    out.push({ date: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Europe/Moscow', 'dd.MM.yyyy HH:mm') : '', from: String(r[4] || ''), to: String(r[5] || ''),
+      resp: String(r[6] || ''), by: String(r[7] || ''), comment: String(r[8] || '') });
+  });
+  return { status: 'ok', items: out.reverse() };
 }
