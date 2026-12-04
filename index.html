@@ -5241,12 +5241,12 @@
   }
   function renderTools_() {
     var items = (toolData && toolData.items) || [], q = document.getElementById('toolSearch').value.trim().toLowerCase();
-    document.getElementById('toolAddFab').style.display = toolFull_() ? '' : 'none';
+    document.getElementById('toolAddFab').style.display = toolFull_() || ((toolData && toolData.mine) || []).length ? '' : 'none';
     var cnt = { 'Склад': 0, 'Объект': 0, 'Другое': 0 }, bad = 0;
     items.forEach(function (t) { cnt[t.kind]++; if (t.state !== 'Исправен') bad++; });
     document.getElementById('toolSummary').textContent = items.length
       ? 'Всего ' + items.length + ' · склад ' + cnt['Склад'] + ' · на объектах ' + cnt['Объект'] + ' · другое ' + cnt['Другое'] + (bad ? ' · не в работе ' + bad : '')
-      : (toolFull_() ? 'Пока пусто — добавьте первый инструмент кнопкой +' : 'На ваших объектах инструмент не числится');
+      : (toolFull_() ? 'Пока пусто — добавьте первый инструмент кнопкой +' : 'На ваших объектах инструмент пока не числится — добавьте его кнопкой +');
     var byKind = items.filter(function (t) { return !toolKind || t.kind === toolKind; });
     var cats = {}; byKind.forEach(function (t) { cats[t.category] = (cats[t.category] || 0) + 1; });
     if (toolCat && !cats[toolCat]) toolCat = '';
@@ -5293,7 +5293,7 @@
   document.getElementById('toolMoveSel').addEventListener('click', function () { openToolMove_(Object.keys(toolSel)); });
 
   // ----- Выбор места: Склад / Объект / Другое (форма и окно перемещения) -----
-  function placePicker_(boxId) {
+  function placePicker_(boxId, onlyMine) {
     var box = document.getElementById(boxId), pre = boxId + '_';
     box.innerHTML = '<div class="segCtl" id="' + pre + 'kind" style="margin:0 0 10px;"><button type="button" data-t="Склад" class="on">Склад</button>' +
       '<button type="button" data-t="Объект">Объект</button><button type="button" data-t="Другое">Другое место</button></div>' +
@@ -5302,7 +5302,13 @@
       '<label>Ответственный *</label><input id="' + pre + 'resp" type="text" autocomplete="off" placeholder="Кто отвечает за инструмент"></div>' +
       '<div id="' + pre + 'note" class="tpRespNote"></div>';
     var kindEl = document.getElementById(pre + 'kind'), objIn = document.getElementById(pre + 'objIn'), plIn = document.getElementById(pre + 'place'), rIn = document.getElementById(pre + 'resp');
-    function objs_() { return (toolData && toolData.objects) || []; }
+    function limited_() { return !!(onlyMine && toolData && !toolData.full); }
+    function objs_() {
+      var all = (toolData && toolData.objects) || [];
+      if (!limited_()) return all;
+      var mine = (toolData.mine || []).map(function (x) { return String(x).trim().toLowerCase(); });
+      return all.filter(function (o) { return mine.indexOf(o.name.trim().toLowerCase()) >= 0; });
+    }
     function people_() { return (toolData && toolData.people) || []; }
     initAutocomplete(objIn, function () { return objs_().map(function (o) { return o.name; }); });
     initAutocomplete(plIn, function () { return TOOL_PLACES; });
@@ -5323,7 +5329,13 @@
     kindEl.addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; segSet_(pre + 'kind', b.getAttribute('data-t')); note_(); });
     ['input', 'change'].forEach(function (ev) { objIn.addEventListener(ev, note_); });
     return {
-      reset: function (k) { segSet_(pre + 'kind', k || 'Склад'); objIn.value = ''; plIn.value = ''; rIn.value = ''; note_(); },
+      reset: function (k) {
+        // прораб добавляет только на свои объекты: «Склад» и «Другое» скрыты, единственный объект подставлен
+        var lim = limited_();
+        Array.prototype.forEach.call(kindEl.children, function (b) { b.style.display = lim && b.getAttribute('data-t') !== 'Объект' ? 'none' : ''; });
+        segSet_(pre + 'kind', lim ? 'Объект' : (k || 'Склад')); plIn.value = ''; rIn.value = '';
+        var o = objs_(); objIn.value = lim && o.length === 1 ? o[0].name : ''; note_();
+      },
       get: function () {
         var k = kind_();
         if (k === 'Объект') {
@@ -5342,7 +5354,7 @@
       refresh: note_
     };
   }
-  var tePlace = placePicker_('tePlace'), tmvPlace = placePicker_('tmvPlace');
+  var tePlace = placePicker_('tePlace', true), tmvPlace = placePicker_('tmvPlace');
 
   // ----- Карточка -----
   function showToolCard_(id) {
@@ -5373,7 +5385,7 @@
       row('Добавлен', t.created) + row('Изменён', t.updated ? t.updated + (t.by ? ' · ' + t.by : '') : '') +
       (t.comment ? '<div class="toolMeta" style="margin-top:10px; white-space:pre-wrap;">' + escapeHtml(t.comment) + '</div>' : '') +
       (t.photos && t.photos.length ? '<div class="photoGrid" style="display:flex; margin-top:10px;">' + photoStripInner_(t.photos) + '</div>' : '');
-    document.getElementById('tcEdit').style.display = toolFull_() ? '' : 'none';
+    document.getElementById('tcEdit').style.display = '';
   }
   document.getElementById('tcBack').addEventListener('click', function () { showToolsScreen_(); });
   document.getElementById('tcMove').addEventListener('click', function () { openToolMove_([toolCurId]); });
@@ -5432,7 +5444,9 @@
     document.getElementById('teModel').value = t ? t.model : '';
     document.getElementById('teSerial').value = t ? t.serial : '';
     document.getElementById('teComment').value = t ? t.comment : '';
-    document.getElementById('teState').value = t ? t.state : 'Исправен';
+    var stSel = document.getElementById('teState'), cur = t ? t.state : 'Исправен';
+    Array.prototype.forEach.call(stSel.options, function (o) { o.hidden = o.disabled = !toolFull_() && (o.value === 'Списан' || o.value === 'Утерян') && o.value !== cur; });
+    stSel.value = cur;
     document.getElementById('tePlaceBox').style.display = t ? 'none' : '';
     document.getElementById('teSaveMore').style.display = t ? 'none' : '';
     if (!t) tePlace.reset('Склад');
@@ -5441,7 +5455,7 @@
     old.innerHTML = teOldPhotos.length ? photoStripInner_(teOldPhotos) : ''; old.style.display = teOldPhotos.length ? 'flex' : 'none';
     teUp.reset();
     document.getElementById('teStatus').textContent = ''; document.getElementById('teStatus').className = '';
-    if (!toolData) loadTools_(function () { if (!t) tePlace.refresh(); });
+    if (!toolData) loadTools_(function () { if (!t) tePlace.reset('Склад'); });
     window.scrollTo(0, 0);
   }
   function saveTool_(more, force) {

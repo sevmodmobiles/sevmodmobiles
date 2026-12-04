@@ -1,3 +1,4 @@
+// v131: прораб добавляет инструмент на свои объекты (первичная инвентаризация), правит карточки своих; списать/утерян — нет.
 // v130: учёт инструмента поштучно — карточки (серийный номер, категория, состояние), перемещения, ответственный.
 // v129: диагностика ввода текста (временная) — лист «Диагностика ввода».
 // v128: передача подотчёта прорабу — защита от двойной записи (повтор того же запроса и такой же перевод за 15 минут).
@@ -4632,7 +4633,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v130';
+var CODE_VERSION = 'v131';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',
@@ -7208,7 +7209,7 @@ function toolList(phone) {
     .filter(function (it) { return toolMineOk_(a, it); });
   var cats = TOOL_CATEGORIES.slice();
   items.forEach(function (it) { if (it.category && cats.indexOf(it.category) < 0) cats.push(it.category); });
-  return { status: 'ok', full: a.full, items: items, categories: cats, states: TOOL_STATES,
+  return { status: 'ok', full: a.full, mine: a.full ? [] : (a.mine || []), items: items, categories: cats, states: TOOL_STATES,
     objects: a.full ? ctx.objects : ctx.objects.filter(function (o) { return true; }),
     people: ctx.people, keepers: ctx.keepers.map(function (k) { return k.name; }) };
 }
@@ -7226,8 +7227,8 @@ function toolLog_(item, from, to, resp, who, comment) {
 // (по умолчанию склад). Повтор серийного номера — отказ, если не force.
 function toolSave(phone, tool) {
   var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
-  if (!a.full) return { status: 'error', message: 'Добавлять и править карточки может кладовщик или администратор' };
   tool = tool || {};
+  var FM_NO_STATES = { 'Списан': 1, 'Утерян': 1 };
   var name = String(tool.name || '').replace(/\s+/g, ' ').trim().slice(0, 150);
   var cat = String(tool.category || '').trim().slice(0, 60);
   if (!name) return { status: 'error', message: 'Укажите наименование' };
@@ -7244,6 +7245,10 @@ function toolSave(phone, tool) {
     if (tool.id) {
       for (var i = 0; i < t.rows.length; i++) if (String(t.rows[i][TL.ID - 1]) === String(tool.id)) {
         var row = i + 2, r = t.rows[i];
+        if (!a.full) {
+          if (!toolMineOk_(a, toolRowToItem_(r, ctx))) return { status: 'error', message: 'Править можно только инструмент на ваших объектах' };
+          if (FM_NO_STATES[state] && String(r[TL.STATE - 1]) !== state) return { status: 'error', message: 'Списать или отметить «утерян» может кладовщик или администратор' };
+        }
         t.sh.getRange(row, TL.NAME, 1, 4).setValues([[name, cat, String(tool.model || '').trim().slice(0, 100), serial]]);
         t.sh.getRange(row, TL.STATE).setValue(state);
         t.sh.getRange(row, TL.PHOTOS).setValue(photos);
@@ -7258,6 +7263,10 @@ function toolSave(phone, tool) {
       return { status: 'error', message: 'Карточка не найдена' };
     }
     var to = toolTarget_(tool.to || { kind: 'Склад' }, ctx); if (to.error) return { status: 'error', message: to.error };
+    if (!a.full) {
+      if (to.kind !== 'Объект' || !toolMineOk_(a, { kind: 'Объект', place: to.place })) return { status: 'error', message: 'Прораб добавляет инструмент только на свои объекты' };
+      if (FM_NO_STATES[state]) state = 'Неисправен';
+    }
     var id = toolNextId_(t.rows);
     var vals = [id, name, cat, String(tool.model || '').trim().slice(0, 100), serial, state, to.kind, to.place, to.respName, to.respPhone, photos,
       String(tool.comment || '').trim().slice(0, 1000), now, now, a.name];
