@@ -8857,13 +8857,15 @@
   (function () {
     if (Date.now() > new Date(2026, 11, 20).getTime()) return;
     var log = [], fieldEl = null, t0 = 0, typed = 0;
+    var build = '';
+    setTimeout(function () { var A = nativePlugin_('App'); if (A) A.getInfo().then(function (i) { build = String(i && i.build || ''); }).catch(function () {}); }, 2000);
     function on_() { return !!(currentUser && currentUser.phone && loadAdminStatusCache(currentUser.phone)); }
     function txt_(el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|tel|url|email|)$/.test(el.type || ''))); }
     function sel_(el) { try { return el.selectionStart + (el.selectionEnd !== el.selectionStart ? '-' + el.selectionEnd : ''); } catch (e) { return '?'; } }
     function add_(s) { if (log.length < 400) log.push(((Date.now() - t0) / 1000).toFixed(2) + ' ' + s); }
     function flush_() {
       if (!fieldEl || !typed || !log.length) { log = []; typed = 0; return; }
-      var body = { action: 'diagInput', phone: currentUser.phone, ua: navigator.userAgent + (isNativeApp_() ? ' [APK]' : ' [browser]'),
+      var body = { action: 'diagInput', phone: currentUser.phone, ua: navigator.userAgent + (isNativeApp_() ? ' [APK build ' + (build || '?') + ']' : ' [browser]'),
         field: fieldEl.id || fieldEl.name || fieldEl.tagName, log: log.join('\n') };
       log = []; typed = 0;
       try { apiPost(body, { keepalive: true }).catch(function () {}); } catch (e) {}
