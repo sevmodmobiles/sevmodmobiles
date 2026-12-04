@@ -1,3 +1,4 @@
+// v132: распознавание шильдика инструмента (OCR Google Диска) — фирма, модель, серийный номер, вид.
 // v131: прораб добавляет инструмент на свои объекты (первичная инвентаризация), правит карточки своих; списать/утерян — нет.
 // v130: учёт инструмента поштучно — карточки (серийный номер, категория, состояние), перемещения, ответственный.
 // v129: диагностика ввода текста (временная) — лист «Диагностика ввода».
@@ -576,6 +577,7 @@ function doPost(e) {
     if (data.action === 'toolSave') return jsonOutput(toolSave(data.phone, data.tool));
     if (data.action === 'toolMove') return jsonOutput(toolMove(data.phone, data.ids, data.to, data.comment));
     if (data.action === 'toolHistory') return jsonOutput(toolHistory(data.phone, data.id));
+    if (data.action === 'toolOcr') return jsonOutput(toolOcr(data.phone, data.url));
     if (data.action === 'whEquipment') return jsonOutput(whEquipment(data.phone));
     if (data.action === 'whShip') return jsonOutput(whShip(data.phone, data.shipment));
     if (data.action === 'whReceive') return jsonOutput(whReceive(data.phone, data.receipt));
@@ -4633,7 +4635,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v131';
+var CODE_VERSION = 'v132';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',
@@ -7329,4 +7331,104 @@ function toolHistory(phone, id) {
       resp: String(r[6] || ''), by: String(r[7] || ''), comment: String(r[8] || '') });
   });
   return { status: 'ok', items: out.reverse() };
+}
+
+
+// ----- Распознавание шильдика (v132) -----
+// Фото (уже на Диске) → временный Google-документ с OCR → текст → разбор.
+// Документ сразу удаляется. Нужен включённый Drive API у проекта скрипта.
+var TOOL_BRANDS = ['Makita', 'Bosch', 'DeWalt', 'Metabo', 'Hilti', 'Milwaukee', 'HiKOKI', 'Hitachi', 'AEG', 'Ryobi', 'Einhell', 'Festool', 'Kress',
+  'Black+Decker', 'Black & Decker', 'Stanley', 'Stihl', 'Husqvarna', 'Hammer', 'Sparky', 'Skil', 'Worx', 'Greenworks', 'Total', 'Ingco', 'Deko',
+  'Интерскол', 'Interskol', 'Зубр', 'Zubr', 'Калибр', 'Диолд', 'Энкор', 'Вихрь', 'Ресанта', 'Resanta', 'Fubag', 'Patriot', 'Sturm', 'Elitech',
+  'Bort', 'Daewoo', 'Champion', 'Huter', 'Aurora', 'Сварог', 'Svarog', 'Kolner', 'Stavr', 'Ставр', 'Фиолент', 'Ижмаш', 'Wester', 'Vortex',
+  'ADA', 'Condtrol', 'Kraftool', 'Rothenberger', 'Rems', 'Ridgid', 'Karcher', 'Kärcher', 'Nilfisk', 'Wacker Neuson', 'Ballu', 'Master', 'Quattro Elementi'];
+var TOOL_CAT_WORDS = [
+  [/rotary\s*hammer|hammer\s*drill|bohrhammer|перфоратор|combi\s*hammer|\bSDS/i, 'Перфоратор'],
+  [/demolition|breaker|отбойн|chipping|abbruch/i, 'Отбойный молоток'],
+  [/impact\s*wrench|гайков[её]рт/i, 'Гайковёрт'],
+  [/impact\s*driver|driver\s*drill|drill\s*driver|шурупов[её]рт|akku-?bohrschrauber|screwdriver/i, 'Шуруповёрт'],
+  [/angle\s*grinder|winkelschleifer|углошлиф|\bУШМ\b|болгарк/i, 'Болгарка (УШМ)'],
+  [/wall\s*chaser|штроборез|mauernutfr/i, 'Штроборез'],
+  [/mit(?:er|re)\s*saw|торцов/i, 'Торцовочная пила'],
+  [/circular\s*saw|дисков\w*\s*пил|handkreiss/i, 'Циркулярная пила'],
+  [/recipro|сабельн/i, 'Сабельная пила'],
+  [/jig\s*saw|лобзик|stichs/i, 'Лобзик'],
+  [/mixer|миксер|r[üu]hrwerk/i, 'Миксер строительный'],
+  [/heat\s*gun|фен\b|hei[ßs]luft/i, 'Фен строительный'],
+  [/sander|шлиф|schleifer/i, 'Шлифмашина'],
+  [/router|фрезер|ober?fr/i, 'Фрезер'],
+  [/planer|рубан|hobel/i, 'Рубанок'],
+  [/weld|сварочн|инвертор|inverter/i, 'Сварочный аппарат'],
+  [/generator|генератор|электростанц/i, 'Генератор'],
+  [/compressor|компрессор/i, 'Компрессор'],
+  [/vacuum|пылесос|sauger/i, 'Пылесос строительный'],
+  [/heater|тепловая|пушка/i, 'Тепловая пушка'],
+  [/laser|nivel|нивелир|уровень|line\s*laser/i, 'Лазерный уровень'],
+  [/rangefinder|distance\s*meter|дальномер/i, 'Дальномер'],
+  [/charger|зарядн|ladeger/i, 'Зарядное устройство'],
+  [/\bdrill\b|дрель|bohrmaschine/i, 'Дрель'],
+  [/battery|аккумулятор|li-?ion\s*battery|akku\s*pack/i, 'Аккумулятор']
+];
+function toolOcrParse_(text) {
+  var t = String(text || '').replace(/\r/g, ''), lines = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean), flat = lines.join(' \n ');
+  var out = { brand: '', model: '', serial: '', category: '', cordless: false };
+  for (var b = 0; b < TOOL_BRANDS.length; b++) {
+    var re = new RegExp('(^|[^\\wА-Яа-я])' + TOOL_BRANDS[b].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\wА-Яа-я])', 'i');
+    if (re.test(flat)) { out.brand = TOOL_BRANDS[b] === 'Interskol' ? 'Интерскол' : TOOL_BRANDS[b]; break; }
+  }
+  var sm = flat.match(/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[OoО0]\.?|№)?|Сер(?:ийный)?\.?\s*(?:номер|№)|Зав(?:одской)?\.?\s*(?:номер|№)|\bNo\.)\s*[:.#№]?\s*([A-Z0-9][A-Z0-9\-\/]{1,24}(?:[ \t][A-Z0-9\-]{1,12}){0,3})/i);
+  if (sm && /\d{3,}/.test(sm[1].replace(/\s/g, ''))) out.serial = sm[1].trim().replace(/[\/\-]+$/, '');
+  var mm = flat.match(/(?:MODEL|MOD\.|Модель|\bTYPE\b|\bTyp\b|Тип|Art\.?\s*No)\s*[:.№]?\s*([A-ZА-Я0-9][A-ZА-Я0-9\-\/\. ]{1,22}?)(?=\s{2,}|\s*\n|\s+(?:S\/?N|SER|No|\d+\s*V\b|\d+\s*W\b)|$)/i);
+  if (mm && /[A-ZА-Я]/i.test(mm[1]) && /\d/.test(mm[1]) && mm[1].trim().length >= 3) out.model = mm[1].trim();
+  if (!out.model) {
+    // типичные коды моделей: DHR242, GBH 2-26 DRE, DCD791, PSR 18, ДА-12ЭР, П-26/800ЭР
+    var UNIT = /^(W|V|VA|KW|HZ|MM|CM|KG|AH|MAH|NM|RPM|MIN|BPM|IPM|DB|DBA|IP|CE|EN|ISO|NO|TYPE|ART)$/i;
+    var re2 = /(?:^|[\s,;(])([A-ZА-ЯЁ]{1,5})[\s-]?(\d{1,4}(?:[-\/.]\d{1,4})?)((?:[\s-]?[A-ZА-ЯЁ]{1,4}(?![A-Za-zА-Яа-яЁё0-9]))?)/g, c2;
+    while ((c2 = re2.exec(flat))) {
+      // «W 850-125» в начале строки — модель (Metabo), «800 W 230 V» — мощность и напряжение
+      var lineStart = c2.index === 0 || /\n\s?$/.test(flat.slice(0, c2.index + 1));
+      if (UNIT.test(c2[1]) && !(lineStart && /-/.test(c2[2]))) continue;
+      var cand = (c2[1] + (/[-]/.test(c2[0].slice(c2[0].indexOf(c2[1]) + c2[1].length, c2[0].indexOf(c2[1]) + c2[1].length + 1)) ? '-' : (c2[0].indexOf(c2[1] + ' ') >= 0 ? ' ' : '')) + c2[2] + c2[3]).trim();
+      if (out.serial && out.serial.indexOf(cand.replace(/\s/g, '')) >= 0) continue;
+      if (c2[1].length === 1 && c2[2].length < 3) continue;
+      out.model = cand; break;
+    }
+  }
+  if (!out.serial) {
+    // запасной вариант: длинный код из цифр/латиницы, не похожий на напряжение/дату
+    var cands = flat.match(/\b[0-9A-Z]{7,20}\b/g) || [];
+    cands = cands.filter(function (c) { return /\d{4,}/.test(c) && c !== out.model.replace(/\s/g, '') && !/^(19|20)\d{2}(0[1-9]|1[0-2])?$/.test(c); });
+    if (cands.length) out.serial = cands.sort(function (a, b) { return b.length - a.length; })[0];
+  }
+  for (var k = 0; k < TOOL_CAT_WORDS.length; k++) if (TOOL_CAT_WORDS[k][0].test(flat)) { out.category = TOOL_CAT_WORDS[k][1]; break; }
+  out.cordless = /cordless|li-?ion|аккумулятор|akku|\b1[248](?:[.,]\d)?\s*V\b|\b36\s*V\b|\b10[.,]8\s*V\b/i.test(flat);
+  return out;
+}
+function toolOcr(phone, url) {
+  var a = toolAuth_(phone); if (!a.ok) return { status: 'error', message: a.error };
+  var m = String(url || '').match(/\/d\/([\w-]{20,})/); if (!m) return { status: 'error', message: 'Нет фото' };
+  var token = ScriptApp.getOAuthToken(), docId = '';
+  try {
+    var img = DriveApp.getFileById(m[1]).getBlob(), boundary = 'ocr' + Date.now();
+    var head = Utilities.newBlob('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify({ name: 'OCR шильдик (временный)', mimeType: 'application/vnd.google-apps.document' }) +
+      '\r\n--' + boundary + '\r\nContent-Type: ' + (img.getContentType() || 'image/jpeg') + '\r\n\r\n').getBytes();
+    var tail = Utilities.newBlob('\r\n--' + boundary + '--').getBytes();
+    var r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=ru&fields=id', {
+      method: 'post', contentType: 'multipart/related; boundary=' + boundary, payload: head.concat(img.getBytes()).concat(tail),
+      headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) {
+      var err = String(r.getContentText()).slice(0, 300);
+      return { status: 'error', message: /accessNotConfigured|has not been used|disabled/i.test(err) ? 'Распознавание не включено: у проекта скрипта выключен Drive API' : 'Распознавание недоступно (' + r.getResponseCode() + ')', detail: err };
+    }
+    docId = JSON.parse(r.getContentText()).id;
+    var ex = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + docId + '/export?mimeType=text%2Fplain', { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    var text = ex.getResponseCode() < 300 ? ex.getContentText('UTF-8').replace(/^﻿/, '').replace(/^_+\s*/m, '') : '';
+    var f = toolOcrParse_(text);
+    return { status: 'ok', text: text.slice(0, 2000), brand: f.brand, model: f.model, serial: f.serial, category: f.category, cordless: f.cordless };
+  } catch (e) {
+    return { status: 'error', message: 'Не удалось распознать: ' + (e && e.message || e) };
+  } finally {
+    if (docId) try { UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + docId, { method: 'delete', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }); } catch (e2) {}
+  }
 }

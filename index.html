@@ -1333,6 +1333,8 @@
   .tcHistItem .toolMeta { margin-top: 2px; }
   .tpRespNote { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
   .tpRespNote.warn { color: var(--red); }
+  .tpRespNote.ok { color: var(--green); }
+  input.ocrFilled { border-color: var(--green) !important; box-shadow: 0 0 0 1px var(--green); }
   /* Второстепенная кнопка: контурная, отодвинута от основной — случайно не нажать */
   button.btnGhost { background: transparent; color: var(--muted); border: 1.5px solid var(--border, rgba(142,142,147,.45)); box-shadow: none;
     margin-top: 34px; font-weight: 600; font-size: 15px; padding: 12px; }
@@ -3076,6 +3078,12 @@
       <div class="switchUser"><a id="teBack">← Инструмент</a></div>
     </div>
     <div class="card">
+      <label>Фото шильдика и общего вида</label>
+      <div class="tpRespNote" style="margin:0 0 8px;">Сначала сфотографируйте шильдик крупно и ровно — фирма, модель и серийный номер заполнятся сами. Что не прочитается — впишите вручную.</div>
+      <div id="tePhotosOld" class="photoGrid" style="display:none;"></div>
+      <input id="tePhotoInput" type="file" accept="image/*" capture="environment" multiple>
+      <div id="tePhotoPreview" class="photoPreviewRow"></div>
+      <div id="teOcr" class="tpRespNote" style="margin-top:6px;"></div>
       <label for="teCat">Категория *</label>
       <input id="teCat" type="text" autocomplete="off" placeholder="Шуруповёрт, перфоратор, болгарка…">
       <label for="teName">Наименование *</label>
@@ -3090,10 +3098,6 @@
         <label>Где находится сейчас</label>
         <div id="tePlace"></div>
       </div>
-      <label>Фото (общий вид и шильдик с номером)</label>
-      <div id="tePhotosOld" class="photoGrid" style="display:none;"></div>
-      <input id="tePhotoInput" type="file" accept="image/*" capture="environment" multiple>
-      <div id="tePhotoPreview" class="photoPreviewRow"></div>
       <label for="teComment">Комментарий</label>
       <textarea id="teComment" class="autogrow" rows="1" placeholder="Комплектация: кейс, 2 аккумулятора, зарядка…"></textarea>
       <button id="teSaveMore" type="button">Сохранить и добавить ещё</button>
@@ -3584,7 +3588,7 @@
     adminSelfUpdate: ['adminServerVersion'],
     // пришло уведомление: задачи и заявки могли измениться
     pushReceived: ['getMyTasks', 'getTaskById', 'getMyAbsences', 'adminGetAbsences', 'adminGetTasks', 'adminAbsencePending'],
-    toolSave: ['toolList', 'toolHistory'], toolMove: ['toolList', 'toolHistory'], registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
+    toolOcr: [], toolSave: ['toolList', 'toolHistory'], toolMove: ['toolList', 'toolHistory'], registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
   };
   var SWR_PREFIX = 'sevmod_swr1|';
   function swrKey_(body) {
@@ -5422,7 +5426,49 @@
   });
 
   // ----- Добавление / правка карточки -----
-  var teUp = photoUploader_('tePhotoInput', 'tePhotoPreview', 'wh'), teOldPhotos = [];
+  var teUp = photoUploader_('tePhotoInput', 'tePhotoPreview', 'wh'), teOldPhotos = [], teOcrDone = {};
+  // ----- Распознавание шильдика: после загрузки нового фото заполняем пустые поля -----
+  var TE_OCR_FIELDS = ['teCat', 'teName', 'teModel', 'teSerial'];
+  TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).addEventListener('input', function () { this.classList.remove('ocrFilled'); }); });
+  function teOcrNote_(txt, cls) { var n = document.getElementById('teOcr'); n.textContent = txt; n.className = 'tpRespNote' + (cls ? ' ' + cls : ''); }
+  function teOcrReset_() { teOcrDone = {}; teOcrNote_(''); TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).classList.remove('ocrFilled'); }); }
+  document.getElementById('tePhotoInput').addEventListener('change', function () {
+    setTimeout(function () { teOcrNote_('Загружаю фото…'); teUp.whenReady().then(teOcrRun_); }, 50);
+  });
+  function teOcrRun_() {
+    var urls = teUp.urls().filter(function (u) { return !teOcrDone[u]; });
+    if (!urls.length) { teOcrNote_(''); return; }
+    urls.forEach(function (u) { teOcrDone[u] = 1; });
+    var need = TE_OCR_FIELDS.some(function (id) { return !document.getElementById(id).value.trim(); });
+    if (!need) { teOcrNote_(''); return; }
+    teOcrNote_('Читаю шильдик…');
+    // распознаём последние фото (обычно шильдик снимают отдельным кадром), до 3 штук
+    var queue = urls.slice(-3).reverse(), got = [];
+    (function next_() {
+      var u = queue.shift();
+      if (!u) {
+        if (got.length) teOcrNote_('Распознано: ' + got.join(', ') + ' — проверьте поля, выделенные зелёным', 'ok');
+        else teOcrNote_('Не удалось прочитать шильдик — заполните вручную или сфотографируйте ближе и ровнее', 'warn');
+        return;
+      }
+      apiPost({ action: 'toolOcr', phone: currentUser.phone, url: u }).then(function (res) {
+        if (!res || res.status !== 'ok') {
+          if (res && /не включено/.test(res.message || '')) { teOcrNote_(res.message + '. Заполните вручную.', 'warn'); return; }
+          next_(); return;
+        }
+        function put(id, v, label) {
+          var el = document.getElementById(id); if (!v || el.value.trim()) return;
+          el.value = v; el.classList.add('ocrFilled'); got.push(label + ' ' + v);
+        }
+        put('teCat', res.category, 'вид');
+        if (res.category && !document.getElementById('teName').value.trim())
+          put('teName', res.category.replace(/\s*\(.*\)$/, '') + (res.cordless && !/Аккумулятор|Зарядное|Шуруповёрт|Лазерный|Дальномер/.test(res.category) ? ' аккумуляторный' : ''), 'название');
+        put('teModel', [res.brand, res.model].filter(Boolean).join(' '), 'модель');
+        put('teSerial', res.serial, 'S/N');
+        next_();
+      }).catch(function () { next_(); });
+    })();
+  }
   initAutocomplete(document.getElementById('teCat'), function () { return (toolData && toolData.categories) || []; });
   initAutocomplete(document.getElementById('teName'), function () {
     var c = document.getElementById('teCat').value.trim(), seen = {};
@@ -5453,7 +5499,7 @@
     teOldPhotos = t ? (t.photos || []).slice() : [];
     var old = document.getElementById('tePhotosOld');
     old.innerHTML = teOldPhotos.length ? photoStripInner_(teOldPhotos) : ''; old.style.display = teOldPhotos.length ? 'flex' : 'none';
-    teUp.reset();
+    teUp.reset(); teOcrReset_();
     document.getElementById('teStatus').textContent = ''; document.getElementById('teStatus').className = '';
     if (!toolData) loadTools_(function () { if (!t) tePlace.reset('Склад'); });
     window.scrollTo(0, 0);
@@ -5478,7 +5524,7 @@
         if (!found && toolData) items.push(it);
         if (more) {
           // следующий такой же: категория, название, модель и место остаются — меняется серийный номер
-          document.getElementById('teSerial').value = ''; teUp.reset(); teOldPhotos = [];
+          document.getElementById('teSerial').value = ''; teUp.reset(); teOldPhotos = []; teOcrReset_();
           document.getElementById('tePhotosOld').style.display = 'none';
           st.textContent = '✓ Добавлен ' + it.id + ' ' + it.name + (it.serial ? ' (S/N ' + it.serial + ')' : '') + ' — ' + it.where + '. Введите следующий серийный номер.'; st.className = 'success';
           document.getElementById('teSerial').focus();
