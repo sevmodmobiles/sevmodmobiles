@@ -2515,6 +2515,7 @@
       <div id="ctNote" class="ctHint" style="margin-top:0;"></div>
       <button id="ctSubmit" type="button" style="margin-top:10px; background: #8e5bd8;">Добавить контракт</button>
       <div id="ctStatus"></div>
+      <button id="ctDoneBtn" type="button" class="btnGhost">Готово — вернуться к расходам</button>
     </div>
   </div>
 
@@ -2858,6 +2859,7 @@
       <textarea id="fcaComment" class="autogrow" rows="1" placeholder="Необязательно: на что"></textarea>
       <button id="fcaSend" type="button">Передать</button>
       <div id="fcaStatus" style="margin-top:10px;"></div>
+      <button id="fcaDoneBtn" type="button" class="btnGhost">Готово — в панель администратора</button>
     </div>
     <div class="card">
       <div class="apkHead">Остатки у прорабов</div>
@@ -5259,6 +5261,7 @@
   ['fcaAmount', 'fcaPct'].forEach(function (id) { document.getElementById(id).addEventListener('input', fcaCalc_); });
   document.getElementById('goToFmCashBtn').addEventListener('click', showFmCashAdm_);
   document.getElementById('fcaBack').addEventListener('click', function () { showAdminScreen(); });
+  document.getElementById('fcaDoneBtn').addEventListener('click', function () { showAdminScreen(); });
   // Один перевод — один reqId: повторная отправка после обрыва связи не запишет его дважды.
   var fcaReqId = '';
   ['fcaWho', 'fcaAmount', 'fcaPct', 'fcaDate', 'fcaComment'].forEach(function (id) { document.getElementById(id).addEventListener('input', function () { fcaReqId = ''; }); document.getElementById(id).addEventListener('change', function () { fcaReqId = ''; }); });
@@ -10548,6 +10551,7 @@
     }).catch(function (err) { btn.disabled = false; setCtStatus('Ошибка соединения: ' + err, 'error'); });
   });
   document.getElementById('ctBackLink').addEventListener('click', function () { showExpHubScreen(); });
+  document.getElementById('ctDoneBtn').addEventListener('click', function () { showExpHubScreen(); });
   document.getElementById('expGoContractBtn').addEventListener('click', function () { showExpContractScreen(); });
 
   // ===== Оплаты: отбор записей и смена статуса =====
