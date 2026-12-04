@@ -1305,6 +1305,10 @@
   .calBtns { display: flex; gap: 8px; }
   .calBtns button { margin-top: 8px; }
   .calBtns .calCancel { background: var(--muted); }
+  /* Второстепенная кнопка: контурная, отодвинута от основной — случайно не нажать */
+  button.btnGhost { background: transparent; color: var(--muted); border: 1.5px solid var(--border, rgba(142,142,147,.45)); box-shadow: none;
+    margin-top: 34px; font-weight: 600; font-size: 15px; padding: 12px; }
+  button.btnGhost:active { background: rgba(142,142,147,.15); }
   #expDateModal .modalBox { max-width: 400px; }
   #expPeriodNote { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
   .pickError { font-size: 13px; color: var(--red); margin: -8px 0 12px; }
@@ -2685,6 +2689,7 @@
       <div id="expPeriodNote" hidden></div>
       <button id="expSubmitBtn" type="button" style="margin-top:10px;">Добавить в таблицу</button>
       <div id="expStatus"></div>
+      <button id="expDoneBtn" type="button" class="btnGhost">Готово — вернуться к расходам</button>
     </div>
 
   </div>
@@ -9314,6 +9319,7 @@
   document.getElementById('adminExpenseBackLink').addEventListener('click', function () {
     showExpHubScreen();
   });
+  document.getElementById('expDoneBtn').addEventListener('click', function () { showExpHubScreen(); });
 
   var expPendingPay = null; // детали оплаты, выбранные в окне перед записью «ОПЛАЧЕНО»
   document.getElementById('expSubmitBtn').addEventListener('click', function () {
