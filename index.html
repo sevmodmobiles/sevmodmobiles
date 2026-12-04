@@ -8889,7 +8889,7 @@
       if (q.length < 3) { show_(mine_(q).length && q ? mine_(q) : []); return; }
       var local = mine_(q);
       var key = q.toLowerCase();
-      var url = ADDR_API + '?q=' + encodeURIComponent(q) + '&limit=8&lat=59.94&lon=30.31&location_bias_scale=0.1';
+      var url = ADDR_API + '?q=' + encodeURIComponent(q) + '&limit=8&lang=default&lat=59.94&lon=30.31&location_bias_scale=0.1';
       if (!addrCache[key]) { show_(local.concat(items.filter(function (x) { return !x.mine; })), 'Ищу адрес…'); }
       (addrCache[key] ? Promise.resolve(addrCache[key]) : fetch(url).then(function (r) { return r.json(); })).then(function (j) {
         addrCache[key] = j;
