@@ -8846,7 +8846,12 @@
   // ----- Подсказки адреса: адреса наших объектов + поиск по карте (Photon / OpenStreetMap) -----
   // Ищет по любым признакам: название ТЦ/БЦ, улица, дом, город. Выбор подставляет
   // строку «Город, место, улица, дом». Нет связи или сервис молчит — просто нет подсказок.
-  var ADDR_API = 'https://photon.komoot.io/api/';
+  var ADDR_API = 'https://photon.komoot.io/api/', addrCache = {};
+  // соединение с сервисом открываем заранее — первая подсказка приходит быстрее
+  function addrWarm_() {
+    if (addrWarm_.done) return; addrWarm_.done = true;
+    try { var l = document.createElement('link'); l.rel = 'preconnect'; l.href = 'https://photon.komoot.io'; l.crossOrigin = 'anonymous'; document.head.appendChild(l); } catch (e) {}
+  }
   function addrFormat_(f) {
     var p = f.properties || {}, street = [p.street, p.housenumber].filter(Boolean).join(', ');
     var city = p.city || p.town || p.village || p.district || p.county || p.state || '';
@@ -8883,9 +8888,11 @@
       var q = inputEl.value.trim(), my = ++seq;
       if (q.length < 3) { show_(mine_(q).length && q ? mine_(q) : []); return; }
       var local = mine_(q);
-      show_(local, 'Ищу адрес…');
+      var key = q.toLowerCase();
       var url = ADDR_API + '?q=' + encodeURIComponent(q) + '&limit=8&lat=59.94&lon=30.31&location_bias_scale=0.1';
-      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      if (!addrCache[key]) { show_(local.concat(items.filter(function (x) { return !x.mine; })), 'Ищу адрес…'); }
+      (addrCache[key] ? Promise.resolve(addrCache[key]) : fetch(url).then(function (r) { return r.json(); })).then(function (j) {
+        addrCache[key] = j;
         if (my !== seq) return;
         var feats = (j && j.features) || [], ru = feats.filter(function (f) { return (f.properties || {}).countrycode === 'RU'; });
         var seen = {}; local.forEach(function (x) { seen[x.value] = 1; });
@@ -8895,10 +8902,10 @@
     }
     function changed_() {
       if (inputEl.value === lastQ) return; lastQ = inputEl.value;
-      clearTimeout(timer); timer = setTimeout(search_, 450);
+      clearTimeout(timer); timer = setTimeout(search_, 220);
     }
     ['input', 'keyup', 'compositionend'].forEach(function (ev) { inputEl.addEventListener(ev, function () { setTimeout(changed_, 0); }); });
-    inputEl.addEventListener('focus', function () { lastQ = inputEl.value; clearInterval(poll); poll = setInterval(changed_, 300); });
+    inputEl.addEventListener('focus', function () { addrWarm_(); lastQ = inputEl.value; clearInterval(poll); poll = setInterval(changed_, 300); });
     inputEl.addEventListener('blur', function () { clearInterval(poll); setTimeout(function () { list.style.display = 'none'; }, 150); });
     list.addEventListener('mousedown', function (e) {
       var el = e.target.closest('.autocompleteItem'); if (!el) return;
