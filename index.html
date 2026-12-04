@@ -3467,7 +3467,7 @@
     adminSelfUpdate: ['adminServerVersion'],
     // пришло уведомление: задачи и заявки могли измениться
     pushReceived: ['getMyTasks', 'getTaskById', 'getMyAbsences', 'adminGetAbsences', 'adminGetTasks', 'adminAbsencePending'],
-    registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
+    diagInput: [], registerPush: [], unregisterPush: [], adminTestPush: [], uploadPhoto: [], setWifiAuto: [], getWifiAuto: [], wifiPresence: [], adminLearnWifi: ['adminGetObjects'], whAddItem: ['whGetItems', 'whEquipment'], whUpdateItem: ['whGetItems', 'whEquipment'], whCatalog: [], fmReport: ['fmReports', 'getMyTasks', 'getTaskById', 'adminGetTasks'], fmAddExpense: ['fmCash'], adminFmTransfer: ['adminFmCash', 'fmCash', 'adminExpenseOverview'], whReceive: ['whGetItems', 'whEquipment', 'whTrucks'], whShip: ['whGetItems', 'whEquipment', 'whTrucks'], whMove: ['whEquipment', 'whTrucks']
   };
   var SWR_PREFIX = 'sevmod_swr1|';
   function swrKey_(body) {
@@ -8851,6 +8851,48 @@
   // ----- Новый работник прямо из списка: имя (обязательно), фамилия, телефон -----
   var awTargetId = null, awAsBrigadier = false;
   var awModal = document.getElementById('addWorkerModal');
+  // ===== Временная диагностика ввода (только администратор, до 20.12.2026) =====
+  // Пишет, что присылает клавиатура и где стоит курсор до/после каждой буквы;
+  // при уходе из поля отправляет журнал в лист «Диагностика ввода».
+  (function () {
+    if (Date.now() > new Date(2026, 11, 20).getTime()) return;
+    var log = [], fieldEl = null, t0 = 0, typed = 0;
+    function on_() { return !!(currentUser && currentUser.phone && loadAdminStatusCache(currentUser.phone)); }
+    function txt_(el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|tel|url|email|)$/.test(el.type || ''))); }
+    function sel_(el) { try { return el.selectionStart + (el.selectionEnd !== el.selectionStart ? '-' + el.selectionEnd : ''); } catch (e) { return '?'; } }
+    function add_(s) { if (log.length < 400) log.push(((Date.now() - t0) / 1000).toFixed(2) + ' ' + s); }
+    function flush_() {
+      if (!fieldEl || !typed || !log.length) { log = []; typed = 0; return; }
+      var body = { action: 'diagInput', phone: currentUser.phone, ua: navigator.userAgent + (isNativeApp_() ? ' [APK]' : ' [browser]'),
+        field: fieldEl.id || fieldEl.name || fieldEl.tagName, log: log.join('\n') };
+      log = []; typed = 0;
+      try { apiPost(body, { keepalive: true }).catch(function () {}); } catch (e) {}
+    }
+    document.addEventListener('focusin', function (e) {
+      if (!on_() || !txt_(e.target)) return;
+      if (fieldEl && fieldEl !== e.target) flush_();
+      fieldEl = e.target; t0 = Date.now(); log = []; typed = 0;
+      add_('focus len=' + e.target.value.length + ' sel=' + sel_(e.target));
+    }, true);
+    document.addEventListener('focusout', function (e) { if (e.target === fieldEl) { add_('blur len=' + fieldEl.value.length); flush_(); fieldEl = null; } }, true);
+    ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) {
+        if (e.target !== fieldEl) return;
+        if (ev === 'input') typed++;
+        var d = e.data != null ? JSON.stringify(e.data) : (e.key ? 'key=' + e.key + '/' + e.keyCode : '');
+        add_(ev + (e.inputType ? ' ' + e.inputType : '') + ' ' + d + (e.isComposing ? ' comp' : '') + ' sel=' + sel_(fieldEl) + ' len=' + fieldEl.value.length);
+        if (ev === 'input') setTimeout(function () { if (fieldEl) add_('  after sel=' + sel_(fieldEl)); }, 0);
+      }, true);
+    });
+    var lastSel = '';
+    document.addEventListener('selectionchange', function () {
+      if (!fieldEl || document.activeElement !== fieldEl) return;
+      var s = sel_(fieldEl); if (s === lastSel) return; lastSel = s;
+      add_('selchange sel=' + s + ' len=' + fieldEl.value.length);
+    });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush_(); });
+  })();
+
   // ----- Подсказки адреса: адреса наших объектов + поиск по карте (Photon / OpenStreetMap) -----
   // Ищет по любым признакам: название ТЦ/БЦ, улица, дом, город. Выбор подставляет
   // строку «Город, место, улица, дом». Нет связи или сервис молчит — просто нет подсказок.

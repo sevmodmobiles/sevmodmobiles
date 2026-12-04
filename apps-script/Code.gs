@@ -1,3 +1,4 @@
+// v129: диагностика ввода текста (временная) — лист «Диагностика ввода».
 // v128: передача подотчёта прорабу — защита от двойной записи (повтор того же запроса и такой же перевод за 15 минут).
 // v127: детали оплаты при добавлении расходов — общие ('*') для тех, кого нет в окне.
 // v126: добавление расхода сразу «Оплачено» — детали оплаты (кто, как, банк) в комментарий, «Оплатил», дата погашения.
@@ -537,6 +538,7 @@ function doPost(e) {
     if (data.action === 'status') {
       return jsonOutput(getShiftStatus(data.phone));
     }
+    if (data.action === 'diagInput') return jsonOutput(diagInput_(data.phone, data.ua, data.field, data.log));
     if (data.action === 'wifiPresence') {
       return jsonOutput(wifiPresence(data.phone, data.ip, data.onWifi === true, data.reason, data.ssid, data.bssid));
     }
@@ -4625,7 +4627,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v128';
+var CODE_VERSION = 'v129';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',
@@ -7079,4 +7081,23 @@ function apkCleanupInviteCopies_() {
     var f = files.next(), m = /invite-copy (\d+)/.exec(f.getDescription() || '');
     if (m && Date.now() - Number(m[1]) > 2 * 3600000) { try { f.setTrashed(true); } catch (e) {} }
   }
+}
+
+
+// ===== Диагностика ввода текста (временная) =====
+// Телефон присылает журнал событий клавиатуры по одному полю: что прислала
+// клавиатура, где стоял курсор до и после. Нужна, чтобы понять, почему на
+// Android буквы, набранные в середине слова, попадают в конец текста.
+function diagInput_(phone, ua, field, log) {
+  var p = normalizePhone_(phone);
+  if (!p || !findEmployeeByPhone_(p)) return { status: 'error', message: 'Сотрудник не найден' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Диагностика ввода');
+  if (!sh) {
+    sh = ss.insertSheet('Диагностика ввода');
+    sh.getRange(1, 1, 1, 5).setValues([['Когда', 'Телефон', 'Устройство', 'Поле', 'Журнал']]).setFontWeight('bold');
+    sh.setFrozenRows(1); sh.setColumnWidth(5, 900);
+  }
+  if (sh.getLastRow() > 400) return { status: 'ok', skipped: true };
+  sh.appendRow([new Date(), p, String(ua || '').slice(0, 300), String(field || '').slice(0, 60), String(log || '').slice(0, 45000)]);
+  return { status: 'ok' };
 }
