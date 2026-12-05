@@ -1334,6 +1334,12 @@
   .tpRespNote { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
   .tpRespNote.warn { color: var(--red); }
   .tpRespNote.ok { color: var(--green); }
+  .teMissing { border: 1px solid #f59e0b; background: rgba(245,158,11,.10); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; }
+  .teMissHead { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #d97706; }
+  .teMissing ul { margin: 6px 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.4; }
+  .teMissBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .teMissBtns button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #d97706 !important; border-color: #f59e0b !important; opacity: 1 !important; white-space: nowrap; margin: 0 !important; }
+  input.needFill { border-color: #f59e0b !important; box-shadow: 0 0 0 2px rgba(245,158,11,.25); }
   input.ocrFilled { border-color: var(--green) !important; box-shadow: 0 0 0 1px var(--green); }
   /* Второстепенная кнопка: контурная, отодвинута от основной — случайно не нажать */
   button.btnGhost { background: transparent; color: var(--muted); border: 1.5px solid var(--border, rgba(142,142,147,.45)); box-shadow: none;
@@ -3084,6 +3090,11 @@
       <input id="tePhotoInput" type="file" accept="image/*" capture="environment" multiple>
       <div id="tePhotoPreview" class="photoPreviewRow"></div>
       <div id="teOcr" class="tpRespNote" style="margin-top:6px;"></div>
+      <div id="teMissing" class="teMissing" style="display:none;">
+        <div class="teMissHead"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="teMissTitle"></span></div>
+        <ul id="teMissTips"></ul>
+        <div class="teMissBtns"><button type="button" id="teMissPhoto" class="btnGhost"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Ещё фото</button><button type="button" id="teMissManual" class="btnGhost">Ввести вручную</button></div>
+      </div>
       <label for="teCat">Категория *</label>
       <input id="teCat" type="text" autocomplete="off" placeholder="Шуруповёрт, перфоратор, болгарка…">
       <label for="teName">Наименование *</label>
@@ -5431,7 +5442,40 @@
   var TE_OCR_FIELDS = ['teCat', 'teName', 'teModel', 'teSerial'];
   TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).addEventListener('input', function () { this.classList.remove('ocrFilled'); }); });
   function teOcrNote_(txt, cls) { var n = document.getElementById('teOcr'); n.textContent = txt; n.className = 'tpRespNote' + (cls ? ' ' + cls : ''); }
-  function teOcrReset_() { teOcrDone = {}; teOcrNote_(''); TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).classList.remove('ocrFilled'); }); }
+  // ----- Подсказка, если после распознавания чего-то не хватает (чаще всего — серийного номера) -----
+  var TE_NO_SERIAL_CATS = /Стремянка|Леса|Удлинитель|Прочее|Прожектор/;
+  function teMissingList_() {
+    var miss = [], cat = document.getElementById('teCat').value.trim();
+    if (!document.getElementById('teModel').value.trim()) miss.push('teModel');
+    if (!cat) miss.push('teCat');
+    if (!document.getElementById('teSerial').value.trim() && !TE_NO_SERIAL_CATS.test(cat)) miss.push('teSerial');
+    return miss;
+  }
+  function teMissingCheck_(scroll) {
+    var box = document.getElementById('teMissing'), miss = teMissingList_();
+    ['teModel', 'teCat', 'teSerial'].forEach(function (id) { document.getElementById(id).classList.toggle('needFill', miss.indexOf(id) >= 0); });
+    if (!miss.length) { box.style.display = 'none'; return; }
+    var names = { teModel: 'модель', teCat: 'вид инструмента', teSerial: 'серийный номер' };
+    document.getElementById('teMissTitle').textContent = 'Не распознано: ' + miss.map(function (id) { return names[id]; }).join(', ');
+    var tips = [];
+    if (miss.indexOf('teSerial') >= 0) {
+      tips.push('Сфотографируйте номер отдельным кадром крупным планом — ровно, без бликов.');
+      tips.push('Если номер выбит или выдавлен — посветите фонариком сбоку, так буквы дают тень и читаются.');
+      tips.push('Серийный номер часто на отдельной наклейке: снизу корпуса, у разъёма аккумулятора, на рукоятке, под кожухом. Поищите — и сфотографируйте её.');
+    }
+    if (miss.indexOf('teModel') >= 0 || miss.indexOf('teCat') >= 0)
+      tips.push('Модель — снимите шильдик целиком, чтобы влезла надпись с фирмой и моделью (MODEL / TYPE).');
+    document.getElementById('teMissTips').innerHTML = tips.map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('');
+    box.style.display = '';
+    document.getElementById('teMissManual').dataset.target = miss[miss.length - 1] === 'teSerial' ? 'teSerial' : miss[0];
+    if (scroll) { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {} }
+  }
+  ['teModel', 'teCat', 'teSerial'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () { if (document.getElementById('teMissing').style.display !== 'none' || this.classList.contains('needFill')) teMissingCheck_(false); });
+  });
+  document.getElementById('teMissPhoto').addEventListener('click', function () { document.getElementById('tePhotoInput').click(); });
+  document.getElementById('teMissManual').addEventListener('click', function () { var el = document.getElementById(this.dataset.target || 'teSerial'); el.focus(); el.scrollIntoView({ block: 'center' }); });
+  function teOcrReset_() { document.getElementById('teMissing').style.display = 'none'; ['teModel', 'teCat', 'teSerial'].forEach(function (id) { document.getElementById(id).classList.remove('needFill'); }); teOcrDone = {}; teOcrNote_(''); TE_OCR_FIELDS.forEach(function (id) { document.getElementById(id).classList.remove('ocrFilled'); }); }
   // ----- Классификация по коду модели: фирма, вид инструмента, аккумуляторный ли -----
   // Правило: [регулярка по модели (заглавные, без пробелов), вид, флаги: c — аккумуляторный, u — по префиксу понятна фирма]
   var TOOL_MODEL_RULES = {
@@ -5571,7 +5615,8 @@
       var u = queue.shift();
       if (!u) {
         if (got.length) teOcrNote_('Распознано: ' + got.join(', ') + ' — проверьте поля, выделенные зелёным', 'ok');
-        else teOcrNote_('Не удалось прочитать шильдик — заполните вручную или сфотографируйте ближе и ровнее', 'warn');
+        else teOcrNote_('Не удалось прочитать шильдик', 'warn');
+        teMissingCheck_(true);
         return;
       }
       apiPost({ action: 'toolOcr', phone: currentUser.phone, url: u }).then(function (res) {
@@ -5644,6 +5689,10 @@
     var cat = document.getElementById('teCat').value.trim(), name = document.getElementById('teName').value.trim();
     if (!cat) { st.textContent = 'Укажите категорию'; st.className = 'error'; return; }
     if (!name) { st.textContent = 'Укажите наименование'; st.className = 'error'; return; }
+    if (!force && !toolEditId && !document.getElementById('teSerial').value.trim() && !TE_NO_SERIAL_CATS.test(cat)) {
+      teMissingCheck_(true);
+      if (!confirm('Серийный номер не указан.\n\nБез него инструмент сложно опознать при пропаже или в ремонте. Поищите номер на корпусе или отдельной наклейке.\n\nСохранить без серийного номера?')) return;
+    }
     var to = toolEditId ? null : tePlace.get();
     if (to && to.error) { st.textContent = to.error; st.className = 'error'; return; }
     withUploadedPhotos_(teUp, st, btn, function (urls) {
