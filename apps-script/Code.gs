@@ -1,3 +1,4 @@
+// v134: дата оплаты выбирается в окне «Комментарий к оплате» (оплатили в пятницу — вносим в понедельник).
 // v133: распознавание шильдика — все кандидаты в модель (models) для классификации в приложении.
 // v132: распознавание шильдика инструмента (OCR Google Диска) — фирма, модель, серийный номер, вид.
 // v131: прораб добавляет инструмент на свои объекты (первичная инвентаризация), правит карточки своих; списать/утерян — нет.
@@ -3543,6 +3544,9 @@ function adminAddExpense(phone, dateIso, worker, brigadier, objectName, rate, co
   // детали оплаты по человеку (как в «Оплатах»): комментарий и кто оплатил
   function payOf_(w) { var x = pay[w || 'Прочее'] || pay['*'] || {}; return { comment: String(x.comment || '').slice(0, 300), payer: String(x.payer || '').trim().slice(0, 60) }; }
   function withPay_(cm, w) { var x = payOf_(w).comment; return x ? (cm ? cm + ' · ' + x : x) : cm; }
+  // дата оплаты — из окна оплаты; не указана или в будущем — сегодня
+  var payDay = pay._payDate ? parseIsoDate_(pay._payDate) : null;
+  if (!payDay || payDay > new Date()) payDay = new Date();
   var auth = expAuth_(phone);
   if (!auth.ok) return { status: 'error', message: auth.error };
 
@@ -3572,7 +3576,7 @@ function adminAddExpense(phone, dateIso, worker, brigadier, objectName, rate, co
     if (!isFinite(sum) || sum <= 0) return { status: 'error', message: 'Укажите сумму' };
     if (auth.foreman) { fmEnsureWorker_(auth.name); lists = getExpenseRefLists_(); }
     var wO = auth.foreman ? fmWorkerName_(lists, auth.name) : '';
-    var resO = writeExpenseRows_(lists, [{ date: date, worker: wO, rate: sum, brigadier: '', object: po, comment: withPay_(String(comment || '').trim().slice(0, 500), ''), status: status, payer: payerFm || payOf_('').payer, payDate: new Date() }]);
+    var resO = writeExpenseRows_(lists, [{ date: date, worker: wO, rate: sum, brigadier: '', object: po, comment: withPay_(String(comment || '').trim().slice(0, 500), ''), status: status, payer: payerFm || payOf_('').payer, payDate: payDay }]);
     if (resO.status === 'ok') { resO.days = 1; resO.people = 1; }
     return resO;
   }
@@ -3608,7 +3612,7 @@ function adminAddExpense(phone, dateIso, worker, brigadier, objectName, rate, co
   dates.forEach(function (dt) {
     people.forEach(function (pp) {
       rowsData.push({ date: dt, worker: pp.worker, rate: pp.rate, brigadier: brigadier,
-        object: objectName, comment: withPay_(comment, pp.worker), status: status, payer: payerFm || payOf_(pp.worker).payer, payDate: new Date() });
+        object: objectName, comment: withPay_(comment, pp.worker), status: status, payer: payerFm || payOf_(pp.worker).payer, payDate: payDay });
     });
   });
   var res = writeExpenseRows_(lists, rowsData);
@@ -4636,7 +4640,7 @@ function adminExpenseLookups(phone) {
 // (script.google.com/home/usersettings) и права script.projects /
 // script.deployments в манифесте (см. setupAutoUpdate).
 // Версия этого кода. Меняется вместе с первой строкой файла.
-var CODE_VERSION = 'v133';
+var CODE_VERSION = 'v134';
 
 var SELF_UPDATE = {
   REPO: 'sevmodmobiles/sevmodmobiles',

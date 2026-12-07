@@ -1641,6 +1641,9 @@
   .pcBlock h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
   .pcRow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
   .pcRow .lbl { width: 100%; font-size: 12px; color: var(--muted); }
+  .pcDateBlock { margin-bottom: 10px; }
+  .pcDateInput { flex: 1 0 140px; width: auto; margin: 0; padding: 8px 10px; }
+  .payDayHead .payName { text-transform: none; }
   .pcChip { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; font-weight: 600; border-radius: 999px;
     background: var(--card); color: var(--text); border: 1px solid var(--border); }
   .pcChip.on { background: var(--text); color: var(--card); border-color: var(--text); }
@@ -2592,6 +2595,7 @@
         <select id="paySort" aria-label="Сортировка">
           <option value="dateDesc">Сначала новые</option>
           <option value="dateAsc">Сначала старые</option>
+          <option value="paid">По дате оплаты</option>
           <option value="sumDesc">По сумме</option>
           <option value="worker">По людям (А–Я)</option>
           <option value="brigadier">По бригадирам</option>
@@ -3371,6 +3375,10 @@
     <div class="modalBox">
       <h2 id="pcTitle" style="margin-top:0; color: var(--text);">Комментарий к оплате</h2>
       <div id="pcSummary" class="modalText" style="font-size:14px;"></div>
+      <div class="pcBlock pcDateBlock">
+        <div class="pcRow"><span class="lbl">Дата оплаты — когда деньги фактически ушли</span><span id="pcDateChips" style="display:contents"></span>
+          <input id="pcDate" type="date" class="pcDateInput" aria-label="Дата оплаты"></div>
+      </div>
       <div id="pcCommon"></div>
       <div id="pcPeopleWrap">
         <div class="ctHint" style="margin:6px 0;">Если кому-то платили иначе — нажмите «Своё» у этого человека.</div>
@@ -9786,11 +9794,12 @@
     var pr = entries.map(function (e, i) {
       return { row: 'n' + i, worker: e.worker || '', total: (Number(String(e.rate || '').replace(/\s/g, '').replace(',', '.')) || 0) * nDays };
     });
-    askPayComments_(pr, function (cm) {
+    askPayComments_(pr, function (cm, pd) {
       var pay = {};
       pr.forEach(function (r) { var x = cm[r.row] || {}; pay[r.worker || 'Прочее'] = { comment: x.comment || '', payer: x.payer || '' }; });
       // общие детали — и для тех, кого добавят в форму позже
       var any = cm[pr[0].row] || {}; pay['*'] = { comment: any.comment || '', payer: any.payer || '' };
+      pay._payDate = pd;
       expPendingPay = pay;
       setExpStatus('Детали оплаты заполнены — нажмите «Добавить в таблицу».', 'success');
     }, function () {
@@ -10013,9 +10022,10 @@
         var pr = (payload.entries || [{ worker: payload.worker, rate: payload.rate }]).map(function (e, i) {
           return { row: 'n' + i, worker: e.worker || '', total: (Number(String(e.rate).replace(/\s/g, '').replace(',', '.')) || 0) * nDays };
         });
-        askPayComments_(pr, function (cm) {
+        askPayComments_(pr, function (cm, pd) {
           var pay = {};
           pr.forEach(function (r) { var x = cm[r.row] || {}; pay[r.worker || 'Прочее'] = { comment: x.comment || '', payer: x.payer || '' }; });
+          pay._payDate = pd;
           expPendingPay = pay;
           document.getElementById('expSubmitBtn').click();
         });
@@ -10762,7 +10772,7 @@
     var payDate = isPaid_(stPick) ? isoToday_() : '';
     if (isPaid_(stPick)) {
       stModal.classList.remove('open');
-      askPayComments_(rows, function (cm) { stModal.classList.add('open'); sendSt_(cm); }, function () { stModal.classList.add('open'); });
+      askPayComments_(rows, function (cm, pd) { payDate = pd; stModal.classList.add('open'); sendSt_(cm); }, function () { stModal.classList.add('open'); });
       return;
     }
     sendSt_({});
@@ -10794,6 +10804,26 @@
   // Последний выбор запоминается, чтобы в следующий раз хватило одного нажатия.
   var pcModal = document.getElementById('pcModal'), pcRows = [], pcGroups = [], pcCommon = null, pcOwn = {}, pcOpenOwn = {}, pcDone = null, pcCancelCb = null;
   var PC_LAST_KEY = 'sevmod_pay_comment_last';
+  var pcDate = '';
+  var WD_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  function isoShift_(days) { var d = new Date(); d.setDate(d.getDate() - days); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function isoWd_(iso) { var p = String(iso).split('-'); return p.length === 3 ? WD_RU[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] : ''; }
+  // Сегодня, вчера и ещё два дня назад (с днём недели) + календарь для более ранней даты
+  function renderPcDate_() {
+    var opts = [0, 1, 2, 3].map(function (k) {
+      var iso = isoShift_(k), p = iso.split('-');
+      return { iso: iso, label: k === 0 ? 'Сегодня' : k === 1 ? 'Вчера' : isoWd_(iso) + ' ' + p[2] + '.' + p[1] };
+    });
+    document.getElementById('pcDateChips').innerHTML = opts.map(function (o) {
+      return '<button type="button" class="pcChip pcDateChip' + (pcDate === o.iso ? ' on' : '') + '" data-d="' + o.iso + '">' + o.label + '</button>';
+    }).join('');
+    var inp = document.getElementById('pcDate'); inp.value = pcDate; inp.max = isoToday_();
+  }
+  document.getElementById('pcDate').addEventListener('change', function () {
+    var v = this.value;
+    if (v && v > isoToday_()) v = isoToday_();
+    pcDate = v || isoToday_(); renderPcDate_();
+  });
   function pcPayers_() {
     var c = cashData_();
     if (c && c.holders.length) return c.holders.map(function (h) { return h.name; });
@@ -10867,8 +10897,10 @@
         '<button type="button" class="pcOwnBtn" data-name="' + escapeHtml(g.name) + '">' + (own ? 'Как у всех' : 'Своё') + '</button></div>';
     }).join('');
   }
-  function askPayComments_(rows, onDone, onCancel) {
+  // onDone(byRow, payDateIso). opts.date — предложенная дата оплаты (по умолчанию сегодня)
+  function askPayComments_(rows, onDone, onCancel, opts) {
     if (!expLookups.loaded) loadExpLookups();
+    pcDate = (opts && opts.date && opts.date <= isoToday_()) ? opts.date : isoToday_(); renderPcDate_();
     pcRows = rows; pcDone = onDone; pcCancelCb = onCancel || null; pcOwn = {};
     var last = {};
     try { last = JSON.parse(localStorage.getItem(PC_LAST_KEY) || '{}') || {}; } catch (e) { last = {}; }
@@ -10892,6 +10924,8 @@
   }
   pcModal.addEventListener('click', function (e) {
     if (e.target === pcModal) { closePayComments_(true); return; }
+    var dc = e.target.closest('.pcDateChip');
+    if (dc) { pcDate = dc.dataset.d; renderPcDate_(); return; }
     var own = e.target.closest('.pcOwnBtn');
     if (own) {
       var n = own.dataset.name;
@@ -10967,7 +11001,7 @@
       g.rows.forEach(function (r) { byRow[r.row] = { comment: t, payer: c1.payer }; });
     });
     closePayComments_(false);
-    if (pcDone) pcDone(byRow);
+    if (pcDone) pcDone(byRow, pcDate || isoToday_());
   });
 
   function viewRowsOf_(predicate) {
@@ -11407,11 +11441,12 @@
     Object.keys(paySel).forEach(function (k) { if (!visible[k]) delete paySel[k]; });
 
     // Сжатый список: одна строка на человека (сумма его смен), смены — по раскрытию.
-    var groups = {}, gl = [];
+    var groups = {}, gl = [], byPaid = sortBy === 'paid';
     list.forEach(function (r) {
-      var name = r.worker || 'Прочее';
+      var name = payGroupKey_(r);
       var g = groups[name];
-      if (!g) { g = groups[name] = { name: name, rows: [], sum: 0, min: '', max: '', objects: {}, brigs: {}, statuses: {} }; gl.push(g); }
+      if (!g) { g = groups[name] = { name: name, rows: [], sum: 0, min: '', max: '', objects: {}, brigs: {}, statuses: {}, people: {} }; gl.push(g); }
+      g.people[r.worker || 'Прочее'] = true;
       g.rows.push(r);
       g.sum += Number(r.total) || 0;
       if (r.date && (!g.min || r.date < g.min)) g.min = r.date;
@@ -11423,6 +11458,8 @@
     var gcmp = {
       dateDesc: function (a, b) { return a.max < b.max ? 1 : (a.max > b.max ? -1 : 0); },
       dateAsc: function (a, b) { return a.min > b.min ? 1 : (a.min < b.min ? -1 : 0); },
+      // по дате оплаты: свежие оплаты сверху, без даты — в конце
+      paid: function (a, b) { var x = a.name.slice(3), y = b.name.slice(3); if (!x || !y) return x ? -1 : (y ? 1 : 0); return x < y ? 1 : (x > y ? -1 : 0); },
       sumDesc: function (a, b) { return b.sum - a.sum; },
       worker: function (a, b) { return a.name.localeCompare(b.name, 'ru'); },
       brigadier: function (a, b) {
@@ -11435,7 +11472,9 @@
     }[sortBy] || function () { return 0; };
     gl.sort(gcmp);
     var asc = sortBy === 'dateAsc';
-    gl.forEach(function (g) { g.rows.sort(function (a, b) { return (a.date < b.date ? 1 : (a.date > b.date ? -1 : 0)) * (asc ? -1 : 1); }); });
+    gl.forEach(function (g) { g.rows.sort(function (a, b) {
+      if (byPaid) { var c = String(a.worker || '').localeCompare(String(b.worker || ''), 'ru'); if (c) return c; }
+      return (a.date < b.date ? 1 : (a.date > b.date ? -1 : 0)) * (asc ? -1 : 1); }); });
 
     var box = document.getElementById('payList');
     if (!list.length) { box.innerHTML = '<div class="statsEmpty">Нет записей под эти фильтры</div>'; updatePaySel(list); return; }
@@ -11445,7 +11484,8 @@
       var meta = [r.object, r.brigadier && !payBrig ? 'бриг. ' + r.brigadier : ''].filter(Boolean).map(escapeHtml).join(' · ');
       return '<div class="payRow' + (on ? ' sel' : '') + '" data-row="' + r.row + '">' +
         '<input type="checkbox" tabindex="-1"' + (on ? ' checked' : '') + ' aria-label="Выбрать смену">' +
-        '<div class="payMain"><div class="payTop"><span class="payName" style="font-weight:500">' + (r.date ? fmtIsoRu_(r.date) : '—') + '</span>' +
+        '<div class="payMain"><div class="payTop"><span class="payName" style="font-weight:500">' +
+        (byPaid ? escapeHtml(r.worker || 'Прочее') + ' <span style="color:var(--muted);font-weight:400">· смена ' + (r.date ? fmtIsoRu_(r.date) : '—') + '</span>' : (r.date ? fmtIsoRu_(r.date) : '—')) + '</span>' +
         '<span class="paySum">' + money_(r.total) + '</span></div>' +
         '<div class="payMeta">' + meta +
         (payStatus === '*' ? (meta ? ' · ' : '') + '<span class="dot" style="background:' + escapeHtml(expStatusColor_(r.status)) + '"></span>' + escapeHtml(r.status || 'Без статуса') : '') +
@@ -11462,6 +11502,8 @@
         (g.min ? ' · ' + (g.min === g.max ? fmtIsoRu_(g.min) : shortD_(g.min) + ' – ' + fmtIsoRu_(g.max)) : '') +
         (objs.length && !payObj ? ' · ' + escapeHtml(objs[0]) + (objs.length > 1 ? ' и ещё ' + (objs.length - 1) : '') : '');
       if (nd && nd !== g.rows.length) meta += ' · ' + nd + ' ' + daysWord_(nd);
+      if (byPaid) { var ppl = Object.keys(g.people); meta = ppl.length + ' чел.: ' + escapeHtml(ppl.slice(0, 3).join(', ')) + (ppl.length > 3 ? ' и ещё ' + (ppl.length - 3) : '') + ' · ' + g.rows.length + ' зап.'; }
+      var title = byPaid ? (g.name.slice(3) ? 'Оплачено ' + isoWd_(g.name.slice(3)).toLowerCase() + ', ' + fmtIsoRu_(g.name.slice(3)) : 'Без даты оплаты') : g.name;
       var stPills = payStatus === '*' ? '<div class="payMeta">' + Object.keys(g.statuses).map(function (st) {
         return '<span class="dot" style="background:' + escapeHtml(expStatusColor_(st)) + '"></span>' + escapeHtml(st) + ' ' + money_(g.statuses[st]);
       }).join(' · ') + '</div>' : '';
@@ -11469,7 +11511,7 @@
         '<div class="payGHead' + (nSel === g.rows.length ? ' sel' : '') + '">' +
         '<input type="checkbox" class="payGChk"' + (nSel === g.rows.length ? ' checked' : '') + (nSel && nSel < g.rows.length ? ' data-ind="1"' : '') +
         ' aria-label="Выбрать все смены: ' + escapeHtml(g.name) + '">' +
-        '<div class="payGBody"><div class="payTop"><span class="payName">' + escapeHtml(g.name) + '</span>' +
+        '<div class="payGBody"><div class="payTop"><span class="payName">' + escapeHtml(title) + '</span>' +
         '<span class="paySum">' + money_(g.sum) + '</span></div>' +
         '<div class="payMeta">' + meta + (nSel && nSel < g.rows.length ? ' · <b>выбрано ' + nSel + '</b>' : '') + '</div>' + stPills + '</div>' +
         '<span class="payChev" aria-hidden="true">›</span></div>' +
@@ -11479,6 +11521,8 @@
     box.querySelectorAll('.payGChk[data-ind]').forEach(function (el) { el.indeterminate = true; });
     updatePaySel(list);
   }
+  // Ключ группы в списке оплат: человек, а при сортировке «По дате оплаты» — день оплаты
+  function payGroupKey_(r) { return document.getElementById('paySort').value === 'paid' ? 'pd:' + (isPaid_(r.status) ? (r.payDate || '') : '') : (r.worker || 'Прочее'); }
   function updatePaySel(list) {
     list = list || payFiltered_();
     var n = 0, sum = 0;
@@ -11498,7 +11542,7 @@
     var name = grp.dataset.name;
     // галочка у имени — выбрать / снять все смены человека
     if (e.target.classList.contains('payGChk')) {
-      var rows = payFiltered_().filter(function (r) { return (r.worker || 'Прочее') === name; });
+      var rows = payFiltered_().filter(function (r) { return payGroupKey_(r) === name; });
       var all = rows.every(function (r) { return paySel[r.row]; });
       rows.forEach(function (r) { if (all) delete paySel[r.row]; else paySel[r.row] = true; });
       renderPay(); return;
@@ -11530,7 +11574,11 @@
    ['payObjFilter', function (v) { payObj = v; }]].forEach(function (f) {
     document.getElementById(f[0]).addEventListener('change', function () { f[1](this.value); renderPay(); });
   });
-  document.getElementById('paySort').addEventListener('change', renderPay);
+  document.getElementById('paySort').addEventListener('change', function () {
+    // «По дате оплаты» имеет смысл для оплаченных — переключаемся на них, если стоял «не оплачено»
+    if (this.value === 'paid' && payStatus === 'не оплачено' && !payPeriod) { payStatus = 'оплачено'; paySel = {}; }
+    payOpen = {}; renderPay();
+  });
   document.getElementById('paySearch').addEventListener('input', function () { if (expOverview) renderPay(); });
 
   document.getElementById('payApply').addEventListener('click', function () {
@@ -11556,7 +11604,10 @@
       return;
     }
     // «ОПЛАЧЕНО» — сначала комментарий к оплате (кто, как, банк).
-    if (isPaid_(status)) { askPayComments_(selRows, function (cm) { sendPay_('', cm); }); return; }
+    if (isPaid_(status)) {
+      askPayComments_(selRows, function (cm, pd) { payDate = pd; document.getElementById('payDate').value = pd; sendPay_('', cm); }, null, { date: payDate });
+      return;
+    }
     sendPay_('');
     function sendPay_(reason, cm) {
     cm = cm || {};
